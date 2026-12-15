@@ -20,3 +20,7 @@ Before material discovery, development, audit, correction or promotion inspect a
 ## Research leads (recheck at adoption)
 - https://standards.ieee.org/ieee/29119-4/7500/
 - https://sigsim.acm.org/conf/pads/2026/blog/artifact-evaluation/
+
+## Worked reproducibility and ownership qualification (NOT_RUN)
+
+Review supported BeamNG version and current Vehicle DNA, transaction lock, cancellation and split-screen owners. Candidate fixture with two distinct fictional local vehicle handles, one approved seed and a compatible vehicle configuration: repeat with identical version/inputs and compare declared deterministic choices, not incidental engine state. A valid alternative randomization implementation may pass if the documented distribution/seed/ownership contract is met. Cancellation or incompatible DNA must preserve other player's vehicle and report partial/unknown effects honestly. Observe actual engine events and before/after owned resources; fake adapter only proves transaction contract. Compare current implementation and minimal correction before changing game interfaces. Record game build, addon SHA, seed/config, actual observations, UI latency and recovery; user playtest separate from deterministic controls. No live gameplay or release in this proposal. [ACM artifact evaluation](https://sigsim.acm.org/conf/pads/2026/blog/artifact-evaluation/).
