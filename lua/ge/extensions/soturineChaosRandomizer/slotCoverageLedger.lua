@@ -72,6 +72,8 @@ local function observe(state, context, slot, pass)
   end
   entry.lastSeenPass = pass
   entry.currentPart = slot.currentPart or ""
+  -- Every rescan refreshes currentPart, so the final comparison needs its own baseline.
+  if entry.originalPart == nil then entry.originalPart = entry.currentPart end
   entry.finalPart = entry.finalPart or entry.currentPart
   entry.candidateCount = #(slot.candidates or {})
   entry.disappeared = false
@@ -156,7 +158,7 @@ local function markFinalParts(state, parts)
     local entry = state.entries[key]
     if parts and parts[entry.slotPath] ~= nil then
       entry.finalPart = parts[entry.slotPath]
-      entry.changed = entry.finalPart ~= entry.currentPart
+      entry.changed = entry.finalPart ~= entry.originalPart
       if entry.status == "attempted" or entry.status == "pending" then
         entry.status = entry.changed and "changed" or "unchanged_same_selection"
         entry.reason = "final_readback"

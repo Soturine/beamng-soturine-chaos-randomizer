@@ -41,16 +41,18 @@ class StaticValidationTests(unittest.TestCase):
         allowed = {
             APP_PATH
             for APP_PATH in (
-                ROOT / "lua/ge/extensions/soturineChaosRandomizer/apiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/spawnApiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/aiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/destinationMarker.lua",
             )
         }
-        for path in sorted((ROOT / "lua").rglob("*.lua")):
-            if path not in allowed:
-                with self.subTest(path=path.relative_to(ROOT)):
-                    self.assertIsNone(unstable.search(path.read_text(encoding="utf-8")))
+        allowed.update((ROOT / "lua/ge/extensions/soturineChaosRandomizer/host").glob("*.lua"))
+        checked = [path for path in sorted((ROOT / "lua").rglob("*.lua")) if path not in allowed]
+        self.assertGreater(len(checked), 80, "the boundary scan lost its files")
+        self.assertTrue(all(path.is_file() for path in allowed))
+        for path in checked:
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertIsNone(unstable.search(path.read_text(encoding="utf-8")))
 
     def test_version_and_compatibility_are_consistent(self) -> None:
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -153,6 +155,16 @@ class StaticValidationTests(unittest.TestCase):
                 self.assertIn(item["envelope"]["eventType"], {"full", "diff"})
                 self.assertTrue({"features", "actions", "disabled", "labels", "compact", "details"} <= set(item["expected"]))
 
+    def test_lua_never_uses_the_and_nil_or_idiom(self) -> None:
+        # `x and nil or y` always yields y: nil is falsy, so the first branch is lost.
+        found = [
+            f"{path.name}:{number}"
+            for path in sorted((ROOT / "lua").rglob("*.lua"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"\band nil(?:\s+or\b|\s*$)", line)
+        ]
+        self.assertEqual(found, [])
+
     def test_i18n_catalogs_are_complete_and_safe(self) -> None:
         en = json.loads((APP / "i18n/en-US.json").read_text(encoding="utf-8"))
         pt = json.loads((APP / "i18n/pt-BR.json").read_text(encoding="utf-8"))
@@ -165,6 +177,10 @@ class StaticValidationTests(unittest.TestCase):
                 self.assertFalse(any(re.search(r"<[^>]+>", value) for value in catalog.values()))
                 self.assertIn("race.competitors.one", catalog)
                 self.assertIn("race.competitors.other", catalog)
+        # Every result the backend names literally must explain itself to the player.
+        for source in sorted((ROOT / "lua/ge/extensions/soturineChaosRandomizer").rglob("*.lua")):
+            codes = re.findall(r'setResult\(\s*(?:true|false|ok)\s*,\s*"([a-z_0-9]+)"', source.read_text(encoding="utf-8"))
+            self.assertEqual([code for code in sorted(set(codes)) if f"result.{code}" not in en], [], source.name)
         service = (APP / "services/i18n.js").read_text(encoding="utf-8")
         self.assertIn('messages["en-US"][key] ?? humanizeKey(key)', service)
         self.assertIn("humanizeKey", service)
@@ -246,7 +262,7 @@ class StaticValidationTests(unittest.TestCase):
         for pattern in (r"\bv-html\b", r"\beval\s*\(", r"new\s+Function\s*\(", r"https?://", r"//cdn\."):
             self.assertIsNone(re.search(pattern, source, re.IGNORECASE))
         self.assertIn("JSON.parse(importText.value)", source)
-        self.assertIn('maxlength="131072"', source)
+        self.assertIn('maxlength="524288"', source)
         self.assertNotIn("engineLua(text", source)
 
     def test_brand_assets_are_local_transparent_and_bounded(self) -> None:
@@ -305,7 +321,7 @@ class StaticValidationTests(unittest.TestCase):
         )
         p1 = (
             "performanceMetrics.lua", "frameBudget.lua", "vehicleIterator.lua", "vehicleBufferPool.lua",
-            "dimensionCache.lua", "registryCache.lua", "incrementalIndexer.lua", "uiPublisher.lua",
+            "dimensionCache.lua", "incrementalIndexer.lua", "uiPublisher.lua",
             "adaptivePolling.lua", "aiModeConfirmation.lua",
         )
         module_root = ROOT / "lua/ge/extensions/soturineChaosRandomizer"

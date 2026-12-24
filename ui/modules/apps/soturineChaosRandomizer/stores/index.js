@@ -92,7 +92,7 @@ export function createStores(command) {
       aiOptions: {
         mode: "Destination", speedKph: 65, speedMode: "limit", aggression: 0.5,
         driveInLane: true, avoidCars: true, delay: 0, stagger: 0.5, arrivalRadius: 8,
-        timeout: 600, finishAction: "stop", loop: false, recoveryWhenStuck: false,
+        finishAction: "stop", recoveryWhenStuck: false,
         stuckAction: "none", stuckTimeout: 12, maxReplans: 2,
         allowDamagedVehicles: true, targetVehicleId: null, handles: [],
       },

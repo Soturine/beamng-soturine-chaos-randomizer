@@ -42,7 +42,8 @@ def run_profile() -> dict[str, float]:
 def run_hot_paths() -> list[dict[str, int | float | str]]:
     code, output = run_lua_file(ROOT, "benchmark_v069.lua")
     rows = BENCH_LINE.findall(output)
-    if code != 0 or "SCR_V069_BENCH_OK 11" not in output or len(rows) != 11:
+    finished = re.search(r"^SCR_V069_BENCH_OK (\d+)", output, re.MULTILINE)
+    if code != 0 or not finished or len(rows) != int(finished.group(1)):
         raise RuntimeError("Hot-path benchmark did not complete:\n" + output)
     return [{
         "scenario": row[0], "iterations": int(row[1]),

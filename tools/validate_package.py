@@ -432,8 +432,9 @@ def validate_release_manifest(
             raise PackageValidationError(f"Release manifest {key} does not match the ZIP")
     if manifest.get("manifestVersion") != 4:
         raise PackageValidationError("Release manifest version must be 4")
-    if manifest.get("branch") != "main":
-        raise PackageValidationError("Release manifest branch must be main")
+    # Any branch may be packaged and verified; only the release gate requires main.
+    if not isinstance(manifest.get("branch"), str) or not manifest["branch"]:
+        raise PackageValidationError("Release manifest branch is missing")
     automated, live = manifest.get("automatedValidation"), manifest.get("liveValidation")
     if not isinstance(automated, dict) or automated.get("commit") != manifest.get("commit"):
         raise PackageValidationError("Release manifest automated validation is not bound to its commit")

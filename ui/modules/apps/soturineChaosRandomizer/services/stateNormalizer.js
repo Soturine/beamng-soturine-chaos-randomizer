@@ -12,6 +12,24 @@ const managedEntry = (value, fallbackHandle) => {
   return { ...value, handle: String(handle) }
 }
 
+// An empty Lua table is encoded as {}, so an empty list arrives as an object.
+const listOf = value => Array.isArray(value) ? value
+  : value && typeof value === "object" ? Object.values(value) : []
+
+const normalizeAIDirector = value => {
+  const director = value && typeof value === "object" && !Array.isArray(value) ? value : {}
+  const capabilities = director.capabilities || {}
+  return {
+    ...director,
+    vehicles: listOf(director.vehicles),
+    capabilities: {
+      ...capabilities,
+      supportedModes: listOf(capabilities.supportedModes),
+      quickPresets: listOf(capabilities.quickPresets),
+    },
+  }
+}
+
 const garageEntry = (value, fallbackId) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const id = value.id ?? fallbackId
@@ -113,6 +131,7 @@ export function normalizeRaceState(value, report = () => {}) {
   }
   // A sparse Race diff (e.g. only racePreview) must not wipe spawnDirector.
   const normalized = hasOwn(race, "spawnDirector") ? { ...race, spawnDirector: normalizedSpawnDirector } : { ...race }
+  if (hasOwn(race, "aiDirector")) normalized.aiDirector = normalizeAIDirector(race.aiDirector)
   if (hasOwn(race, "racePreview")) normalized.racePreview = normalizePreview(race.racePreview, report, "racePreview")
   return normalized
 }
@@ -126,6 +145,7 @@ export function normalizeFullState(value, report = () => {}) {
     ...state,
     garage: normalizeGarageState(state.garage, report),
     racePreview: normalizePreview(state.racePreview, report, "racePreview"),
+    aiDirector: normalizeAIDirector(state.aiDirector),
     spawnDirector: {
       ...spawnDirector,
       managed: normalizeManagedVehicles(spawnDirector.managed, report),

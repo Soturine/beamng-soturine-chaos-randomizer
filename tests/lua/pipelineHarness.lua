@@ -101,11 +101,14 @@ local function new(options)
     dnaImportText = true,
     dnaExportFile = true,
     dnaBackup = true,
+    managedMultiVehicle = true,
+    backgroundVehicleWrite = true,
   }
   if options.tuningUnavailable then capabilities.warnings[#capabilities.warnings + 1] = "Tuning unavailable." end
   if options.paintUnavailable then capabilities.warnings[#capabilities.warnings + 1] = "Paint unavailable." end
 
   local adapter = {}
+  harness.adapter = adapter
   function adapter.clock() return harness.now end
   function adapter.getPauseState() return true, harness.paused end
   function adapter.getSimulationSpeed() return true, harness.simulationScale end
@@ -120,6 +123,7 @@ local function new(options)
   function adapter.loadDNALibraryBackup() return true, util.deepCopy(harness.backupLibrary) end
   function adapter.saveDNALibrary(value, previous) harness.backupLibrary = util.deepCopy(previous); harness.library = util.deepCopy(value); return true, {verified = true} end
   function adapter.encodeJSON() return true, "{\"kind\":\"soturineVehicleDNA\"}" end
+  function adapter.saveLineupLibrary() return true, {verified = true} end
   function adapter.exportDNAFile() return true, {path = "/settings/fixture/export.json"} end
   adapter.DNA_LIBRARY_PATH = "/settings/fixture/library.json"
   function adapter.getGameVersion() return "fixture" end
@@ -158,6 +162,7 @@ local function new(options)
       or (vehicleId == harness.vehicleId and {0} or {})
     return #players > 0 and "occupied" or "free", util.deepCopy(players)
   end
+  function adapter.enterVehicle(vehicleId) harness.entered = vehicleId; return true end
   function adapter.isPlayerCharacter(vehicleId)
     return harness.onFoot == true and vehicleId == harness.vehicleId
   end

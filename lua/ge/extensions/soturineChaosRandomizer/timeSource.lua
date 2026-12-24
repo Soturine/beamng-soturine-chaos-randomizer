@@ -25,6 +25,7 @@ local function create(clock)
     pausedRealDuration = 0,
     recentSamples = {},
     lastRealMonotonicTime = now,
+    lastExternalTime = now,
     source = "clock_fallback",
     externalClockStalls = 0,
     clockStalledThisFrame = false,
@@ -35,11 +36,12 @@ end
 
 local function sample(state, dtReal, dtSim, dtRaw, paused, explicitNow)
   local previousNow = finiteNumber(state.realMonotonicTime) or 0
+  local previousExternal = finiteNumber(state.lastExternalTime) or previousNow
   local externalNow = finiteNumber(explicitNow)
   if externalNow == nil then externalNow = finiteNumber(state.clock()) end
-  if externalNow == nil or externalNow < previousNow then externalNow = previousNow end
+  if externalNow == nil or externalNow < previousExternal then externalNow = previousExternal end
 
-  local measuredRealDelta = math.max(0, externalNow - previousNow)
+  local measuredRealDelta = externalNow - previousExternal
   local realDelta = finiteNumber(dtReal)
   if realDelta == nil or realDelta < 0 then realDelta = measuredRealDelta end
 
@@ -49,9 +51,13 @@ local function sample(state, dtReal, dtSim, dtRaw, paused, explicitNow)
   -- polling must therefore advance from dtReal as well as from the external
   -- clock. Otherwise 50 ms poll intervals never become due and replacement or
   -- part reload waits remain at 22/57 percent until pause changes the clock.
-  local deltaAdvancedNow = previousNow + math.max(0, realDelta or 0)
-  local clockAdvanced = externalNow > previousNow
-  local monotonicNow = math.max(previousNow, externalNow, deltaAdvancedNow)
+  -- While the external clock runs it is the only source: deadlines are stored
+  -- with it, and it excludes frozen frames that dtReal counts in full. Adding
+  -- both would move this time ahead with every freeze until all waits expired.
+  local clockAdvanced = externalNow > previousExternal
+  local monotonicNow = clockAdvanced and math.max(previousNow, externalNow)
+    or previousNow + math.max(0, realDelta or 0)
+  state.lastExternalTime = externalNow
   if not clockAdvanced and realDelta and realDelta > 0 then
     state.externalClockStalls = (state.externalClockStalls or 0) + 1
   end

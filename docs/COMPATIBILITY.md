@@ -2,8 +2,8 @@
 
 Compatibility is evidence-based. `COMPATIBILITY.json` is the machine-readable
 source for the current mod version, BeamNG target/minimum, UI runtime, release
-stage, license, and live status. The detailed 0.39 analysis is in
-[BeamNG 0.39 compatibility](BEAMNG_0.39_COMPATIBILITY.md).
+stage, license, and live status. The current analysis is in
+[BeamNG 0.41 compatibility](BEAMNG_0.41_COMPATIBILITY.md).
 
 The current identity is native Runtime UI Vue, UI protocol 2, generator 6,
 Vehicle DNA schema 1, settings schema 9, and UI preferences schema 2. These

@@ -9,10 +9,12 @@ local DEFAULT_LIMITS = {
   maxPathLength = 512,
 }
 
+local ESCAPES = {['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t'}
+
 local function escapeString(value)
+  if not value:find('[%z\1-\31\\"]') then return '"' .. value .. '"' end
   return '"' .. value:gsub('[%z\1-\31\\"]', function(character)
-    local replacements = {['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t'}
-    return replacements[character] or string.format("\\u%04x", string.byte(character))
+    return ESCAPES[character] or string.format("\\u%04x", string.byte(character))
   end) .. '"'
 end
 
@@ -28,58 +30,70 @@ local function arrayLength(value)
   return maximum
 end
 
+-- Only the length of the path is carried down; the readable path of an error is
+-- put together on the way back up, so a valid value never pays for it.
 local function canonicalize(value, options)
   options = util.shallowMerge(DEFAULT_LIMITS, options or {})
+  local maxDepth, maxElements = options.maxDepth, options.maxElements
+  local maxStringLength, maxPathLength = options.maxStringLength, options.maxPathLength
   local seen = {}
   local elements = 0
 
-  local function encode(current, depth, path)
-    if depth > options.maxDepth then return nil, "canonical_depth_limit:" .. path end
+  -- Failure: nil, error code, path below the current value (nil when the code has no path).
+  local function encode(current, depth, pathLength)
+    if depth > maxDepth then return nil, "canonical_depth_limit", "" end
     local kind = type(current)
     if kind == "nil" then return "null" end
     if kind == "boolean" then return current and "true" or "false" end
     if kind == "number" then
-      if not util.isFinite(current) then return nil, "canonical_non_finite_number:" .. path end
+      if not util.isFinite(current) then return nil, "canonical_non_finite_number", "" end
       if current == 0 then return "0" end
       if current == math.floor(current) then return string.format("%.0f", current) end
       return string.format("%.12g", current)
     end
     if kind == "string" then
-      if #current > options.maxStringLength then return nil, "canonical_string_limit:" .. path end
+      if #current > maxStringLength then return nil, "canonical_string_limit", "" end
       return escapeString(current)
     end
-    if kind ~= "table" then return nil, "canonical_unsupported_type:" .. kind .. ":" .. path end
-    if seen[current] then return nil, "canonical_cycle:" .. path end
+    if kind ~= "table" then return nil, "canonical_unsupported_type:" .. kind, "" end
+    if seen[current] then return nil, "canonical_cycle", "" end
     seen[current] = true
     elements = elements + 1
-    if elements > options.maxElements then seen[current] = nil; return nil, "canonical_element_limit" end
+    if elements > maxElements then seen[current] = nil; return nil, "canonical_element_limit" end
 
     local length = arrayLength(current)
     local output = {}
     if length ~= nil then
       for index = 1, length do
-        local encoded, err = encode(current[index], depth + 1, path .. "[" .. index .. "]")
-        if not encoded then seen[current] = nil; return nil, err end
-        output[#output + 1] = encoded
+        local encoded, err, path = encode(current[index], depth + 1, pathLength + 2 + #tostring(index))
+        if not encoded then
+          seen[current] = nil
+          return nil, err, path and "[" .. index .. "]" .. path
+        end
+        output[index] = encoded
       end
       seen[current] = nil
       return "[" .. table.concat(output, ",") .. "]"
     end
 
-    for _, key in ipairs(util.sortedKeys(current)) do
-      if type(key) ~= "string" then seen[current] = nil; return nil, "canonical_object_key_type:" .. path end
-      local childPath = path .. "." .. key
-      if #childPath > options.maxPathLength then seen[current] = nil; return nil, "canonical_path_limit" end
-      local encoded, err = encode(current[key], depth + 1, childPath)
-      if not encoded then seen[current] = nil; return nil, err end
-      output[#output + 1] = escapeString(key) .. ":" .. encoded
+    for position, key in ipairs(util.sortedKeys(current)) do
+      if type(key) ~= "string" then seen[current] = nil; return nil, "canonical_object_key_type", "" end
+      local childLength = pathLength + 1 + #key
+      if childLength > maxPathLength then seen[current] = nil; return nil, "canonical_path_limit" end
+      local encoded, err, path = encode(current[key], depth + 1, childLength)
+      if not encoded then
+        seen[current] = nil
+        return nil, err, path and "." .. key .. path
+      end
+      output[position] = escapeString(key) .. ":" .. encoded
     end
     seen[current] = nil
     return "{" .. table.concat(output, ",") .. "}"
   end
 
-  local canonical, err = encode(value, 0, "$")
-  return canonical, err, {elements = elements}
+  local canonical, err, path = encode(value, 0, 1)
+  if not canonical then return nil, path and err .. ":$" .. path or err, {elements = elements} end
+  return canonical, nil, {elements = elements}
 end
 
 local function digest(text)

@@ -20,11 +20,11 @@ thumbnail.png      # optional
 README.txt
 ```
 
-The archive is limited to 512 KiB, five entries, 256 KiB per entry, and 512 KiB total uncompressed. The importer rejects unknown names/extensions, traversal, slashes/backslashes, absolute paths, duplicates, encryption or unexpected flags, unsupported compression, local/central mismatch, gaps/hidden payloads, symlinks, CRC mismatch, manifest mismatch, SHA-256 mismatch, schema mismatch, over-limit PNGs, and bomb-shaped sizes. Package version 1 and payload/manifest schema identity are mandatory.
+The archive is limited to 1 MiB, five entries, 640 KiB per entry, and 1 MiB total uncompressed. The importer rejects unknown names/extensions, traversal, slashes/backslashes, absolute paths, duplicates, encryption or unexpected flags, unsupported compression, local/central mismatch, gaps/hidden payloads, symlinks, CRC mismatch, manifest mismatch, SHA-256 mismatch, schema mismatch, over-limit PNGs, and bomb-shaped sizes. Package version 1 and payload/manifest schema identity are mandatory.
 
 ## Import flow
 
-Pasted JSON is parsed in JavaScript before bridge serialization, capped at 131,072 characters, unwrapped, canonicalized, and schema-validated. Package import reads only the fixed inbox:
+Pasted JSON is parsed in JavaScript before bridge serialization, capped at 524,288 characters, unwrapped, canonicalized, and schema-validated. Package import reads only the fixed inbox:
 
 ```text
 /settings/soturineChaosRandomizer/vehicleDNA/inbox/import.vdna.zip

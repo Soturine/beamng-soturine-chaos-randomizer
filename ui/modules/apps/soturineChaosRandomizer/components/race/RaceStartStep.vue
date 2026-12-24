@@ -26,31 +26,38 @@
     <div v-if="startResult" class="scr-race-summary" :class="{ 'is-warning': startResult.failed > 0 }" role="status" aria-live="polite">
       <strong>{{ t('race.summary.aiStarted', { count: startResult.started, total: startResult.requested }) }}</strong>
       <span v-if="startResult.failed > 0">{{ t('race.summary.aiNotStarted', { count: startResult.failed }) }}</span>
+      <span v-for="reason in startResult.reasons" :key="reason">{{ reason }}</span>
     </div>
+    <AIVehicleList />
   </section>
 </template>
 
 <script setup>
 import { computed } from "vue"
 import { useStores } from "../../stores/index.js"
+import AIVehicleList from "./AIVehicleList.vue"
 import { useRaceReadiness } from "../../composables/useRaceReadiness.js"
-import { normalizeFormationCode } from "../../services/raceProtocol.js"
+import { isActiveAI, normalizeFormationCode } from "../../services/raceProtocol.js"
 
 const stores = useStores()
 const core = stores.core.state
 const layout = stores.uiLayout.state
-const { t } = stores.i18n
+const { t, resultLabel } = stores.i18n
 const { lineup, summary, aiReady, plannedOpponents, blocked } = useRaceReadiness(stores)
 const behavior = computed(() => stores.race.state.aiOptions.behaviorPreset || "")
 const formation = computed(() => normalizeFormationCode(stores.race.state.placementOptions.mode))
 const warningCount = computed(() => (lineup.value?.warnings?.length || 0) + Number(summary.value.failed || 0))
 const hasAI = computed(() => (stores.race.state.aiDirector?.vehicles || []).length > 0)
-const running = computed(() => (stores.race.state.aiDirector?.vehicles || []).some(vehicle => vehicle.status && vehicle.status !== "idle" && vehicle.status !== "stopped"))
+const running = computed(() => (stores.race.state.aiDirector?.vehicles || []).some(isActiveAI))
 const startResult = computed(() => {
   const result = core.lastResult
   if (!String(result?.code || "").startsWith("ai_director_")) return null
   const details = result.details || {}
-  return { requested: Number(details.requested || 0), started: Number(details.started || 0), failed: Number(details.failed || 0) }
+  const failures = Array.isArray(details.failures) ? details.failures : []
+  return {
+    requested: Number(details.requested || 0), started: Number(details.started || 0), failed: Number(details.failed || 0),
+    reasons: [...new Set(failures.map(failure => resultLabel(failure.reason, false)))],
+  }
 })
 const start = () => stores.command.send("startAIQuickPreset", [behavior.value])
 </script>

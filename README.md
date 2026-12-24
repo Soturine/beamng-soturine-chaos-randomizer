@@ -19,7 +19,7 @@ native Runtime UI Vue app.
 - AI presets include Follow, Convoy, Chase, Flee, Traffic, Roam and mixed-role
   Swarm, plus Destination, Route and **Recorded route** (opponents replay a path
   you drove). Each car's AI mode is confirmed from the vehicle, not assumed.
-- **Split-screen aware (BeamNG 0.40):** no Chaos, Race cleanup, placement or AI
+- **Split-screen aware:** no Chaos, Race cleanup, placement or AI
   action touches a car another local player is in.
 - Reproducible seeds, locks, progress, diagnostics, cancellation, and Undo are
   available throughout the app.
@@ -71,13 +71,13 @@ recovery controls are advanced.
 
 ## Compatibility
 
-The declared target (BeamNG 0.40.4) and minimum (0.39) live in
+The declared target (BeamNG 0.41) and minimum (0.39) live in
 [`COMPATIBILITY.json`](COMPATIBILITY.json). Compatibility claims are
 evidence-based: automated validation can pass while in-game validation remains
 **Pending owner validation**. See
-[BeamNG 0.40 compatibility](docs/BEAMNG_0.40_COMPATIBILITY.md) and
+[BeamNG 0.41 compatibility](docs/BEAMNG_0.41_COMPATIBILITY.md) and
 [current validation](docs/status/CURRENT_VALIDATION.md). The current owner-live
-checklist is [v0.7.12 live results](docs/testing/v0.7.12/LIVE_RESULTS.md).
+checklist is [v0.8.0 live results](docs/testing/v0.8.0/LIVE_RESULTS.md).
 The ZIP is for PC; BeamNG does not support mods on PS5.
 
 ## Data and safety
@@ -125,7 +125,9 @@ npm run verify
 ```
 
 `npm run verify` runs the static, UI, Lua and Python checks once and then
-builds and validates the deterministic mod package in `dist/`.
+builds and validates the deterministic mod package in `dist/`. With BeamNG
+installed, `python tools/live_run.py` also runs that package in the real game,
+without a window and with its own user folder.
 
 ## Contributing
 

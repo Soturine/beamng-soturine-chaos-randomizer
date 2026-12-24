@@ -120,4 +120,11 @@ M.roundToStep = roundToStep
 M.normalizeText = normalizeText
 M.deepEqual = deepEqual
 
+-- Appends a value once: the same warning can come from every mutation pass.
+function M.appendUnique(list, value)
+  for _, item in ipairs(list) do if item == value then return false end end
+  list[#list + 1] = value
+  return true
+end
+
 return M

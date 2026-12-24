@@ -1,12 +1,12 @@
 local M = {}
 
 M.PROTOCOL_VERSION = 2
-M.MAX_COMMAND_BYTES = 131072
+M.MAX_COMMAND_BYTES = 655360 -- the largest command imports one Vehicle DNA
 M.MAX_COMMAND_ID = 128
 M.MAX_SOURCE_VIEW = 32
 M.MAX_ARGUMENTS = 16
 M.MAX_DEPTH = 12
-M.MAX_ELEMENTS = 4096
+M.MAX_ELEMENTS = 32768
 
 local EVENT_TYPES = {full = true, diff = true, reset = true, rejection = true}
 local DOMAINS = {

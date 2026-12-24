@@ -31,14 +31,22 @@ end
 
 local function normalizeTuning(variables, values)
   local result = {}
+  -- The game keeps the values of parts that are no longer fitted. Only the variables
+  -- the loaded parts declare belong to this vehicle.
+  local declared = type(variables) == "table" and next(variables) ~= nil
   for _, name in ipairs(util.sortedKeys(values or {})) do
     local value = tonumber(values[name])
-    if util.isFinite(value) then
+    if util.isFinite(value) and (not declared or type(variables[name]) == "table") then
       local metadata = type(variables) == "table" and type(variables[name]) == "table" and variables[name] or {}
       local record = {name = tostring(name), value = value}
       for source, target in pairs({min = "minimum", max = "maximum", default = "default", step = "step", stepDis = "displayStep"}) do
         local number = tonumber(metadata[source])
         if util.isFinite(number) then record[target] = number end
+      end
+      -- Official wheel alignment runs from 1.02 down to 0.98 (reversed slider).
+      -- Ordered bounds keep one such variable from rejecting the whole DNA.
+      if record.minimum and record.maximum and record.minimum > record.maximum then
+        record.minimum, record.maximum = record.maximum, record.minimum
       end
       for _, field in ipairs({"title", "description", "category", "subCategory", "unit", "sourcePart", "correlationGroup"}) do
         if type(metadata[field]) == "string" and metadata[field] ~= "" then record[field] = metadata[field] end

@@ -1,5 +1,5 @@
 export const UI_PROTOCOL_VERSION = 2
-export const MAX_COMMAND_BYTES = 131072
+export const MAX_COMMAND_BYTES = 655360
 
 export const COMMAND_SCHEMAS = Object.freeze({
   requestState: [0, 0], runAction: [1, 2], updateSettings: [1, 1],

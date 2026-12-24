@@ -1,0 +1,515 @@
+-- Live qualification scenarios, run inside BeamNG.drive by tools/live_run.py.
+-- Drives the installed mod through the same command envelope as the HUD App
+-- and reads back both the published state and the real world objects.
+local M = {}
+local EXTENSION = "soturineChaosRandomizer"
+local RESULT, DONE = "/scr_live_results.json", "/scr_live_done.json"
+
+local clock, simulated, frames, routine, sequence = 0, 0, 0, nil, 0
+local state = {}
+local report = {cases = {}, notes = {}}
+
+local function mod() return extensions[EXTENSION] end
+local function save(path) jsonWriteFile(path or RESULT, report, true) end
+local function note(text) report.notes[#report.notes + 1] = tostring(text); log("I", "scrLive", tostring(text)) end
+
+local function send(command, ...)
+  sequence = sequence + 1
+  local result = mod().dispatchUICommand({command = command, commandId = "live-" .. sequence,
+    protocolVersion = 2, arguments = {...}, sourceView = "live"})
+  return result and result.success == true, result and (result.code or result.reason), result
+end
+
+-- Yields until the predicate holds; returns its value, or nil after `limit` seconds.
+local function waitFor(limit, predicate)
+  local started = clock
+  repeat
+    local value = predicate and predicate()
+    if value then return value end
+    coroutine.yield()
+  until clock - started >= limit
+  return nil
+end
+local function pause(seconds) waitFor(seconds) end
+-- Vehicles live in simulated time, which runs slower than real time on a busy machine.
+local function simulate(seconds, predicate)
+  local target = simulated + seconds
+  local value
+  waitFor(seconds * 12, function()
+    value = predicate and predicate()
+    return value or simulated >= target
+  end)
+  return value
+end
+
+local function snapshot() mod().requestState(); return state end
+local function idle(limit)
+  pause(0.3)
+  return waitFor(limit, function() return snapshot().busy ~= true and true end)
+end
+local function result() return snapshot().lastResult or {} end
+local function check(value, message, ...)
+  if not value then
+    local last = state.lastResult or {}
+    error(string.format("%s [last=%s]", message, tostring(last.code)), 2)
+  end
+  return value
+end
+
+local function playerId() return be:getPlayerVehicleID(0) end
+local function vehicles()
+  local ids = {}
+  for index = 0, be:getObjectCount() - 1 do ids[#ids + 1] = be:getObject(index):getID() end
+  table.sort(ids)
+  return ids
+end
+local function speedOf(id) local object = getObjectByID(id); return object and object:getVelocity():length() or -1 end
+local function positionOf(id) local object = getObjectByID(id); return object and vec3(object:getPosition()) end
+local function parts(id)
+  local data = extensions.core_vehicle_manager.getVehicleData(id)
+  return data and data.config and jsonEncode(data.config.partsTree or data.config.parts or {}) or ""
+end
+
+-- What is fitted in each slot. The tree also carries descriptions and
+-- highlights, which are not a difference between two cars.
+local function fitted(id)
+  local result, data = {}, extensions.core_vehicle_manager.getVehicleData(id)
+  local function walk(node, path)
+    result[path] = node.chosenPartName or ""
+    for slot, child in pairs(node.children or {}) do walk(child, path .. "/" .. slot) end
+  end
+  walk(data.config.partsTree, "")
+  return result
+end
+-- Slots that differ, as "path: before -> after".
+local function differences(before, after)
+  local list = {}
+  for path, name in pairs(before) do
+    if (after[path] or "") ~= name then list[#list + 1] = path .. ": " .. name .. " -> " .. tostring(after[path]) end
+  end
+  for path, name in pairs(after) do
+    if before[path] == nil and name ~= "" then list[#list + 1] = path .. ": nil -> " .. name end
+  end
+  table.sort(list)
+  return list
+end
+
+local cases = {}
+local function case(id, title, callback) cases[#cases + 1] = {id = id, title = title, run = callback} end
+
+case("BOOT", "Extension loads, indexes the installed content and accepts commands", function(evidence)
+  extensions.load(EXTENSION)
+  check(mod(), "extension did not load")
+  if not (snapshot().index or {}).valid then send("runAction", "reindex") end
+  check(waitFor(90, function() return (snapshot().index or {}).valid == true end), "index never became ready")
+  evidence.index = {models = state.index.models, configurations = state.index.configurations, seconds = state.index.duration}
+  evidence.compatibility = state.compatibility and state.compatibility.compatibilityState
+  evidence.version = state.extensionVersion
+  evidence.missingCapabilities = {}
+  for name, value in pairs(state.capabilities or {}) do
+    if value == false then table.insert(evidence.missingCapabilities, name) end
+  end
+end)
+
+local function chaos(action, limit)
+  return function(evidence)
+    local before, model, count = playerId(), getObjectByID(playerId()):getJBeamFilename(), #vehicles()
+    local tree = parts(before)
+    local accepted, code = send("runAction", action)
+    check(accepted, action .. " refused: " .. tostring(code))
+    check(idle(limit or 90), action .. " never finished")
+    local last = result()
+    local id = playerId()
+      evidence.code, evidence.success = last.code, last.success
+    evidence.warnings = last.details and (last.details.warnings or last.details.cardinalityWarning)
+    evidence.from, evidence.to = model, getObjectByID(id) and getObjectByID(id):getJBeamFilename()
+    evidence.partsChanged = parts(id) ~= tree
+    evidence.vehicles = {before = count, after = #vehicles()}
+    check(last.success, action .. " failed: " .. tostring(last.message))
+    check(#vehicles() == count, "vehicle count changed")
+    pause(1)
+  end
+end
+case("RANDOM_CAR", "Random Car replaces the player's vehicle once", chaos("randomConfig"))
+case("SCRAMBLE", "Scramble changes parts on the same vehicle", chaos("scramble"))
+case("UNDO", "Undo restores the previous parts", function(evidence)
+  local tree = parts(playerId())
+  local accepted, code = send("runAction", "undo")
+  check(accepted, "undo refused: " .. tostring(code)); check(idle(60), "undo never finished")
+  evidence.code = result().code
+  check(result().success, "undo failed"); check(parts(playerId()) ~= tree, "parts did not change back")
+end)
+case("FULL_RANDOM", "Full Random leaves exactly one player vehicle", chaos("fullRandom", 150))
+
+case("GARAGE", "A saved DNA restores the same parts after another change", function(evidence)
+  local accepted, code = send("saveVehicleDNA", "live")
+  check(accepted, "save refused: " .. tostring(code)); check(idle(30), "save never finished")
+  local entry = snapshot().garage and state.garage.entries and state.garage.entries[1]
+  check(entry, "the DNA is not listed")
+  evidence.saved, evidence.current = entry.modelKey, getObjectByID(playerId()):getJBeamFilename()
+  check(evidence.saved == evidence.current, "the saved DNA belongs to another vehicle")
+  local tree = parts(playerId())
+  check(send("runAction", "scramble"), "scramble refused"); check(idle(90), "scramble never finished")
+  evidence.changed = parts(playerId()) ~= tree
+  accepted, code = send("restoreVehicleDNA", entry.id, "exact")
+  check(accepted, "restore refused: " .. tostring(code)); check(idle(90), "restore never finished")
+  evidence.code = result().code
+  check(result().success, "restore failed: " .. tostring(result().message))
+  check(parts(playerId()) == tree, "the restored parts differ")
+end)
+
+-- The vehicle introduced with 0.41, on four and on six wheels.
+case("STARLANDER", "Scramble, Save, Undo and Restore Exact work on the Starlander", function(evidence)
+  for _, config in ipairs({"wagon_hardtop_base", "wagon_hardtop_custom_6x6"}) do
+    if not FS:fileExists("/vehicles/starlander/" .. config .. ".pc") then evidence.skipped = "not installed"; return end
+    core_vehicles.replaceVehicle("starlander", {config = config}); simulate(4)
+    local original, item = fitted(playerId()), {config = config}
+    evidence[#evidence + 1] = item
+    check(send("runAction", "scramble"), "scramble refused"); check(idle(120), "scramble never finished")
+    item.scramble = result().code; check(result().success, config .. " scramble: " .. tostring(item.scramble))
+    local scrambled = fitted(playerId())
+    item.changedParts = #differences(original, scrambled); check(item.changedParts > 0, "no part changed")
+    check(send("saveVehicleDNA", config), "save refused: " .. tostring(result().code)); check(idle(30), "save never finished")
+    local saved = snapshot().garage.entries[1]
+    check(saved and saved.modelKey == "starlander", "the DNA is not listed")
+    check(send("runAction", "undo"), "undo refused"); check(idle(120), "undo never finished")
+    item.undo, item.undoLeft = result().code, differences(original, fitted(playerId()))
+    check(result().success and #item.undoLeft == 0, "undo did not bring the parts back")
+    check(send("restoreVehicleDNA", saved.id, "exact"), "restore refused: " .. tostring(result().code)); check(idle(120), "restore never finished")
+    item.restore, item.restoreLeft = result().code, differences(scrambled, fitted(playerId()))
+    check(result().success and #item.restoreLeft == 0, "restore: " .. tostring(item.restore))
+  end
+end)
+
+local lineupSlots
+case("RACE", "A Race generates and places opponents without moving the player", function(evidence)
+  local player, position = playerId(), positionOf(playerId())
+  local accepted, code = send("createChaosLineup", {count = 3, preset = "Balanced", participationMode = "spectator",
+    episodeSeed = "LIVE-0001", formation = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
+  check(accepted, "race refused: " .. tostring(code))
+  local seated = true
+  local done = waitFor(300, function()
+    seated = seated and playerId() == player
+    local current = snapshot().lineup and state.lineup.current
+    return current and current.generationState ~= "lineup_processing" and state.busy ~= true
+  end)
+  check(done, "race generation never finished")
+  local current = state.lineup.current
+  evidence.generation, evidence.summary = current.generationState, current.summary
+  evidence.slots = {}
+  for _, item in ipairs(current.competitors or {}) do
+    evidence.slots[#evidence.slots + 1] = {model = item.modelKey, status = item.status, code = item.failureCode, warning = item.warning}
+  end
+  evidence.playerMoved = position:distance(positionOf(player))
+  check(seated, "the player was taken out of the vehicle")
+  check(current.generationState == "lineup_ready", "generation ended as " .. tostring(current.generationState))
+  check(evidence.playerMoved < 1, "the player's vehicle moved")
+  lineupSlots = current.competitors
+end)
+
+case("PREVIEW", "The formation preview can be shown and hidden", function(evidence)
+  check(send("previewLineupSpawn", {mode = "GRID", count = 3, previewEnabled = true}), "preview refused"); pause(1)
+  evidence.state = snapshot().racePreview and state.racePreview.state
+  evidence.code = result().code
+  send("previewLineupSpawn", {mode = "GRID", count = 3, previewEnabled = false}); pause(0.5)
+  evidence.hidden = snapshot().racePreview and state.racePreview.state or "none"
+  check(evidence.hidden == "none", "the preview stayed visible")
+end)
+
+local function managed()
+  local list = {}
+  for _, item in ipairs(snapshot().aiDirector and state.aiDirector.vehicles or {}) do list[#list + 1] = item end
+  return list
+end
+local function statuses()
+  local list = {}
+  for _, item in ipairs(managed()) do
+    list[#list + 1] = {status = item.status, reason = item.reason, speed = speedOf(item.vehicleId)}
+  end
+  return list
+end
+local function placementEnded() return not ((snapshot().spawnDirector or {}).run or {}).active end
+local function placeEvent(evidence)
+  if #managed() > 0 then return end
+  local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
+  evidence.placement = code
+  waitFor(120, placementEnded)
+  evidence.placed = state.spawnDirector.lastResult
+end
+
+case("AI_ROAM", "Opponents really drive, pause, resume and stop", function(evidence)
+  placeEvent(evidence)
+  evidence.managed = #(snapshot().spawnDirector and state.spawnDirector.managed or {})
+  local accepted, code = send("startAIQuickPreset", "Roam")
+  evidence.start, evidence.details = result().code, result().details
+  check(accepted and result().success, "AI did not start: " .. tostring(code))
+  check(simulate(8, function()
+    local running = 0
+    for _, item in ipairs(managed()) do if item.status == "running" then running = running + 1 end end
+    evidence.states = statuses()
+    return running == #managed() and running > 0
+  end), "AI was never confirmed by the vehicles")
+  local top = {}
+  simulate(20, function()
+    local moving = 0
+    for _, item in ipairs(managed()) do
+      top[item.handle] = math.max(top[item.handle] or 0, speedOf(item.vehicleId))
+      if top[item.handle] > 3 then moving = moving + 1 end
+    end
+    return moving == #managed()
+  end)
+  evidence.topSpeeds = {}
+  local moved = 0
+  for _, speed in pairs(top) do evidence.topSpeeds[#evidence.topSpeeds + 1] = speed; if speed > 3 then moved = moved + 1 end end
+  check(moved > 0, "no opponent moved")
+  send("pauseManagedAI"); simulate(8)
+  evidence.paused = {}
+  for _, item in ipairs(managed()) do
+    table.insert(evidence.paused, {status = item.status, speed = speedOf(item.vehicleId)})
+    check(item.status == "paused", "pause left " .. tostring(item.status))
+  end
+  send("resumeManagedAI"); simulate(4)
+  local resumed = 0
+  for _, item in ipairs(managed()) do if item.status == "running" then resumed = resumed + 1 end end
+  evidence.resumed = resumed
+  check(resumed > 0, "resume did not restart any opponent")
+  send("stopManagedAI"); simulate(6)
+  for _, item in ipairs(managed()) do check(item.status == "stopped", "stop left " .. tostring(item.status)) end
+end)
+
+case("AI_FOLLOW", "Opponents follow the player's vehicle", function(evidence)
+  check(send("startAIQuickPreset", "Convoy"), "convoy refused"); simulate(6)
+  evidence.states = {}
+  for _, item in ipairs(managed()) do
+    table.insert(evidence.states, {status = item.status, reason = item.reason, speed = speedOf(item.vehicleId)})
+    check(item.status == "running", "convoy vehicle is " .. tostring(item.status) .. "/" .. tostring(item.reason))
+  end
+  send("stopManagedAI"); pause(2)
+end)
+
+case("REPOSITION", "Positioning again stops the AI, and it starts again afterwards", function(evidence)
+  check(send("startAIQuickPreset", "Roam"), "start refused"); simulate(4)
+  send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
+  evidence.duringPlacement = {active = not placementEnded(), states = statuses()}
+  if evidence.duringPlacement.active then
+    send("startAIQuickPreset", "Roam"); evidence.early = result().code
+    check(evidence.early == "spawn_director_busy", "AI started while cars were being positioned")
+  end
+  check(waitFor(120, placementEnded), "positioning never ended")
+  evidence.placed = state.spawnDirector.lastResult
+  check(evidence.placed.success, "positioning failed")
+  check(send("startAIQuickPreset", "Roam") and result().success, "AI did not start again"); simulate(6)
+  evidence.after = statuses()
+  for _, item in ipairs(evidence.after) do check(item.status == "running", "after positioning: " .. item.status .. "/" .. tostring(item.reason)) end
+  send("stopManagedAI"); pause(2)
+end)
+
+-- Road nodes at increasing distance from the first opponent, on one connected road.
+local function roadAhead(distances)
+  local graph, origin = map.getMap().nodes, positionOf(snapshot().spawnDirector.managed[1].vehicleId)
+  local first = map.findClosestRoad(origin)
+  local queue, seen, cursor, found = {{first, 0}}, {[first] = true}, 1, {}
+  while queue[cursor] and #found < #distances do
+    local node, travelled = queue[cursor][1], queue[cursor][2]
+    if travelled >= distances[#found + 1] then found[#found + 1] = graph[node].pos end
+    for link in pairs(graph[node].links or {}) do
+      if not seen[link] and graph[link] then
+        seen[link] = true
+        queue[#queue + 1] = {link, travelled + graph[node].pos:distance(graph[link].pos)}
+      end
+    end
+    cursor = cursor + 1
+  end
+  return found
+end
+-- What a player does: free camera, look at the road, press the button.
+local function lookAt(point)
+  local from = vec3(point) + vec3(0, -6, 10)
+  local rotation = quatFromDir((vec3(point) - from):normalized(), vec3(0, 0, 1))
+  core_camera.setPosRot(0, from.x, from.y, from.z, rotation.x, rotation.y, rotation.z, rotation.w)
+  pause(0.5)
+end
+
+case("AI_DESTINATION", "Opponents drive to a point placed with the camera and finish in order", function(evidence)
+  placeEvent(evidence); commands.setFreeCamera(0)
+  local target = roadAhead({60})[1]
+  check(target, "no road near the opponents"); lookAt(target)
+  check(send("placeAIDestination"), "not placed: " .. tostring(result().code)); check(send("confirmAIDestination", "snap"), "not confirmed")
+  evidence.missedBy = vec3(state.aiDirector.destination.point):distance(vec3(target))
+  check(evidence.missedBy < 15, "the marker is not where the camera looks")
+  commands.setGameCamera(0)
+  check(send("startManagedAI", {mode = "Destination", speedKph = 40}), "refused: " .. tostring(result().code))
+  local function finishers()
+    local count = 0
+    evidence.finish = {}
+    for _, item in ipairs(managed()) do
+      evidence.finish[#evidence.finish + 1] = {status = item.status, reason = item.reason, place = item.finishPosition, progress = item.progress}
+      if item.status == "arrived" then count = count + 1 end
+    end
+    return count == #managed()
+  end
+  simulate(90, finishers)
+  local places = {}
+  for _, item in ipairs(evidence.finish) do if item.place then places[item.place] = true end end
+  check(places[1], "nobody arrived"); send("stopManagedAI"); pause(1)
+end)
+
+case("AI_ROUTE", "A route with loop counts laps", function(evidence)
+  send("editAIRoute", "clear"); commands.setFreeCamera(0)
+  for _, point in ipairs(roadAhead({15, 45})) do
+    lookAt(point); check(send("addAIRoutePoint"), "point refused: " .. tostring(result().code))
+  end
+  commands.setGameCamera(0)
+  check(send("startManagedAI", {mode = "Route", speedKph = 40, finishAction = "loop"}), "refused: " .. tostring(result().code))
+  simulate(120, function()
+    local laps = 0
+    evidence.cars = {}
+    for _, item in ipairs(managed()) do
+      evidence.cars[#evidence.cars + 1] = {status = item.status, reason = item.reason, laps = item.laps, progress = item.progress}
+      laps = math.max(laps, item.laps or 0)
+    end
+    evidence.laps = laps
+    return laps >= 2
+  end)
+  check(evidence.laps >= 2, "no second lap"); send("stopManagedAI"); pause(1)
+end)
+
+case("AI_RECORDED", "A route driven by the player is recorded and replayed", function(evidence)
+  -- The car left by Full Random may have no gearbox; a player would take another one.
+  core_vehicles.replaceVehicle("covet", {}); simulate(4)
+  local player = playerId()
+  check(send("setAIRecording", true), "recording refused")
+  local before = positionOf(player)
+  getObjectByID(player):queueLuaCommand('input.event("parkingbrake", 0, 1); input.event("throttle", 0.6, 1)')
+  simulate(12, function() return before:distance(positionOf(player)) > 40 end)
+  getObjectByID(player):queueLuaCommand('input.event("throttle", 0, 1); input.event("brake", 1, 1)')
+  simulate(3)
+  getObjectByID(player):queueLuaCommand('input.event("brake", 0, 1); input.event("parkingbrake", 1, 1)')
+  evidence.driven = before:distance(positionOf(player))
+  check(send("setAIRecording", false), "stop refused")
+  check(waitFor(8, function() return (snapshot().aiDirector.recording or {}).status ~= "processing" end), "recorder did not answer")
+  evidence.recording = state.aiDirector.recording
+  check(evidence.recording.status == "ready", "recording is " .. tostring(evidence.recording.status))
+  local start = {}
+  for _, item in ipairs(managed()) do start[item.handle] = positionOf(item.vehicleId) end
+  check(send("startManagedAI", {mode = "Recorded", speedKph = 40}), "replay refused: " .. tostring(result().code))
+  pause(1.5)
+  evidence.started = statuses()
+  evidence.jumps = {}
+  for _, item in ipairs(managed()) do
+    local jump = start[item.handle] and start[item.handle]:distance(positionOf(item.vehicleId)) or -1
+    table.insert(evidence.jumps, {status = item.status, jump = jump})
+  end
+  for _, item in ipairs(evidence.jumps) do check(item.jump < 8, "a replaying vehicle was teleported") end
+  evidence.moved = {}
+  simulate(10)
+  for _, item in ipairs(managed()) do
+    table.insert(evidence.moved, {status = item.status, reason = item.reason, progress = item.progress,
+      meters = start[item.handle] and start[item.handle]:distance(positionOf(item.vehicleId)) or -1})
+  end
+  local farthest = 0
+  for _, item in ipairs(evidence.moved) do farthest = math.max(farthest, item.meters) end
+  check(farthest > 5, "no opponent followed the recorded route")
+  send("stopManagedAI"); pause(2)
+end)
+
+case("HUMAN", "Entering an opponent takes it away from the AI", function(evidence)
+  local player, target = playerId(), managed()[1]
+  check(target, "no opponent"); check(send("startAIQuickPreset", "Roam"), "start refused"); simulate(4)
+  be:enterVehicle(0, getObjectByID(target.vehicleId)); simulate(3)
+  evidence.seated = playerId() == target.vehicleId
+  for _, item in ipairs(managed()) do if item.handle == target.handle then evidence.status, evidence.reason = item.status, item.reason end end
+  local accepted = send("removeManagedVehicle", target.handle); pause(1)
+  evidence.removeRefused, evidence.code = not accepted or result().success ~= true, result().code
+  evidence.stillThere = getObjectByID(target.vehicleId) ~= nil
+  be:enterVehicle(0, getObjectByID(player)); pause(1)
+  send("stopManagedAI"); pause(1)
+  check(evidence.seated, "could not enter the opponent")
+  check(evidence.status == "released", "AI kept the vehicle: " .. tostring(evidence.status))
+  check(evidence.stillThere, "an occupied vehicle was removed")
+end)
+
+case("CLEANUP", "Removing the event leaves only the player's vehicles", function(evidence)
+  local player = playerId()
+  for _, item in ipairs(snapshot().spawnDirector.managed or {}) do send("removeManagedVehicle", item.handle); pause(1.5) end
+  pause(1)
+  evidence.left, evidence.managed = #vehicles(), #(snapshot().spawnDirector.managed or {})
+  check(playerId() == player, "the player changed vehicle")
+  check(evidence.managed == 0, "managed vehicles remain")
+end)
+
+-- Not a verdict: what one full publication costs in the running game, by section.
+case("PERF_STATE", "Cost and size of the published state", function(evidence)
+  local publisher = {times = {}}
+  for _ = 1, 20 do
+    local started = os.clockhp and os.clockhp() or os.clock()
+    mod().requestState()
+    publisher.times[#publisher.times + 1] = ((os.clockhp and os.clockhp() or os.clock()) - started) * 1000
+    coroutine.yield()
+  end
+  table.sort(publisher.times)
+  evidence.p50Ms, evidence.p95Ms = publisher.times[10], publisher.times[19]
+  local encodeStarted, sizes = os.clockhp and os.clockhp() or os.clock(), {}
+  evidence.bytes = #jsonEncode(state)
+  evidence.encodeMs = ((os.clockhp and os.clockhp() or os.clock()) - encodeStarted) * 1000
+  for key, value in pairs(state) do sizes[#sizes + 1] = {section = key, bytes = #jsonEncode({value})} end
+  table.sort(sizes, function(left, right) return left.bytes > right.bytes end)
+  evidence.largest = {}
+  for index = 1, math.min(8, #sizes) do evidence.largest[index] = sizes[index] end
+end)
+
+-- Not a verdict: records what the engine reports around one background spawn.
+case("DIAG_SPAWN", "Occupancy reported by the engine around a background spawn", function(evidence)
+  local adapter = require("ge/extensions/soturineChaosRandomizer/apiAdapter")
+  local function sample(label, id)
+    local occupancy, players = adapter.humanOccupancy(id)
+    evidence[#evidence + 1] = {at = label, id = id, occupancy = occupancy, players = players, driver = playerId(),
+      presences = gameplay_seatOccupants and gameplay_seatOccupants.getVehiclePresences(id),
+      multiseat = core_multiseat and core_multiseat.getPlayers and core_multiseat.getPlayers()}
+  end
+  sample("player", playerId())
+  local vehicle = core_vehicles.spawnNewVehicle("covet", {pos = positionOf(playerId()) + vec3(8, 0, 0.5), autoEnterVehicle = false})
+  local id = vehicle:getID()
+  sample("same frame", id); coroutine.yield(); sample("next frame", id); pause(2); sample("two seconds", id)
+  vehicle:delete(); pause(1)
+end)
+
+local function runAll()
+  local wanted = {}
+  for _, id in ipairs(jsonReadFile("/scr_live_cases.json") or {}) do wanted[id] = true end
+  check(waitFor(120, function() return getMissionFilename() ~= "" and playerId() and playerId() >= 0 end), "level never loaded")
+  pause(5)
+  report.game, report.level = beamng_versiond, getMissionFilename()
+  report.renderer = "null (headless)"
+  for _, item in ipairs(cases) do
+    if next(wanted) == nil or wanted[item.id] or item.id == "BOOT" then
+      local evidence, started, simStart, frameStart = {}, clock, simulated, frames
+      local ok, failure = xpcall(item.run, function(message) return debug.traceback(tostring(message), 2) end, evidence)
+      report.cases[#report.cases + 1] = {id = item.id, title = item.title, passed = ok, seconds = clock - started,
+        simulatedSeconds = simulated - simStart, framesPerSecond = (frames - frameStart) / math.max(0.001, clock - started),
+        failure = not ok and tostring(failure):match("^[^\n]+") or nil, trace = not ok and tostring(failure) or nil, evidence = evidence}
+      note((ok and "PASS " or "FAIL ") .. item.id .. (ok and "" or ": " .. tostring(failure):match("^[^\n]+")))
+      save()
+      waitFor(30, function() return snapshot().busy ~= true end)
+    end
+  end
+end
+
+function M.onUpdate(dtReal, dtSim)
+  clock, simulated, frames = clock + dtReal, simulated + (dtSim or 0), frames + 1
+  if not routine or coroutine.status(routine) == "dead" then return end
+  local ok, failure = coroutine.resume(routine)
+  if not ok then report.fatal = tostring(failure); note("FATAL " .. report.fatal) end
+  if coroutine.status(routine) == "dead" then save(); save(DONE); quit() end
+end
+
+function M.onExtensionLoaded()
+  local trigger = guihooks.trigger
+  guihooks.trigger = function(name, payload, ...)
+    if name == "SoturineChaosRandomizerState" and type(payload) == "table" then state = payload.payload or payload end
+    return trigger(name, payload, ...)
+  end
+  routine = coroutine.create(runAll)
+end
+
+return M

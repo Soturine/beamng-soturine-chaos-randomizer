@@ -4,10 +4,6 @@ local util = require("ge/extensions/soturineChaosRandomizer/util")
 local M = {}
 
 local CANDIDATE_LIMIT = 24
-local BINDING_STATES = {
-  UNBOUND = true, CANDIDATE_DISCOVERED = true, BINDING = true, BOUND = true,
-  BOUND_MISMATCH = true, DESTROYED = true, TERMINAL = true,
-}
 
 local function configKey(target)
   target = type(target) == "table" and target or {}
@@ -369,7 +365,6 @@ local function summary(context)
 end
 
 M.CANDIDATE_LIMIT = CANDIDATE_LIMIT
-M.BINDING_STATES = BINDING_STATES
 M.create = create
 M.sync = sync
 M.beginLogicalTarget = beginLogicalTarget

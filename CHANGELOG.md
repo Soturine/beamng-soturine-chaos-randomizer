@@ -2,6 +2,41 @@
 
 All notable changes are documented here using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-24
+
+BeamNG.drive 0.41 experimental prerelease. For the first time the package itself was run inside the real game, headless and with an isolated profile; most fixes below come from what that showed.
+
+### Fixed
+
+- Race could not generate any opponent while the player was in a car: every slot took the player's own vehicle as its target.
+- Each new opponent briefly took the player and the camera. Background spawns now opt out of BeamNG's automatic seating.
+- Vehicle DNA: a randomized car (110 to 130 KB) hit a 128 KB limit and could not be saved, and the library stopped at about ten cars. After such a failure, Save stored the previous car's DNA instead.
+- Restore Exact refused DNA made by Scramble or Full Random: it compared parts before their parents were back, and demanded tuning values of parts no longer fitted.
+- Good results were rejected or marked uncertain: air-cooled engines, electric to combustion swaps, slots of a replaced engine or bumper, and every empty optional slot.
+- Tuning skipped alignment values that BeamNG declares from high to low, and one of them made a car impossible to save.
+- A long loading freeze used up the time limit of an operation.
+- Loop routes never looped, a start line counted as the finish, recorded routes teleported the car, and a refused start still sent commands.
+- AI started while opponents were still being positioned made every one of them fail. The start is now refused with a message, and positioning again stops the cars first.
+- With a shared finish, cars held behind the first one to arrive were never counted as finished.
+- The AI destination marker ignored where the camera was looking.
+- Content BeamNG hides from its own selector could be picked, as could trailer and prop configurations of a normal model.
+- Unknown failures were shown as success, and several result codes had no translated message.
+
+### Added
+
+- AI: lap count, progress and finishing order, and a wait measured in simulation time, so pausing never expires it.
+- Custom races can allow or exclude heavy machinery. Balanced races leave it out.
+- `tools/live_run.py` runs the package in the installed game, headless, without touching the player's profile.
+
+### Changed
+
+- Target is BeamNG 0.41 and its hotfixes; the minimum stays 0.39.
+- Race variety uses the class, body, fuel and drivetrain that vehicles really declare, and no longer favors well documented ones. The wheel-style rule is gone because no vehicle provides that data.
+- Publishing the interface state no longer serializes the DNA library (173 ms per update with six saved cars, now none). Marking a favorite went from 500 to 31 ms.
+- The vehicle index cache is gone: it wrote 13 MB, was never read back and froze the game for seconds.
+- `main.lua` went from 9,968 to 917 lines and `apiAdapter.lua` from 1,596 to 19; coordinators and host modules hold the rest.
+- The Lua suite is split by domain, runs in parallel, and reports each case.
+
 ## [0.7.12] - 2026-11-02
 
 BeamNG.drive 0.40 compatibility experimental prerelease targeting BeamNG 0.40.4 (minimum 0.39), audited against the installed 0.40.4.0 (build 296339) source.

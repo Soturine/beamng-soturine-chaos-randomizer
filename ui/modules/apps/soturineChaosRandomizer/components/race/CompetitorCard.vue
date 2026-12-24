@@ -6,7 +6,7 @@
       <span class="scr-state-label">{{ t(`race.slotState.${stateCode}`) }}</span>
     </header>
     <small v-if="recoveryLabel" class="scr-slot-recovery">{{ recoveryLabel }}</small>
-    <div v-if="competitor.warning && stateCode === 'failed'" class="scr-banner is-warning">{{ t(`result.${competitor.failureCode || 'warning'}`) }}</div>
+    <div v-if="competitor.warning && stateCode === 'failed'" class="scr-banner is-warning">{{ resultLabel(competitor.failureCode || 'warning', false) }}</div>
     <details v-if="technicalAvailable" class="scr-technical-details">
       <summary>{{ t('common.technicalDetails') }}</summary>
       <div class="scr-slot-readiness" :aria-label="t('race.readiness')">
@@ -42,7 +42,7 @@ import { computed, ref, watch } from "vue"
 import { useStores } from "../../stores/index.js"
 const props = defineProps({ competitor: { type: Object, required: true } })
 const emit = defineEmits(["move", "failure", "remove", "rename"])
-const { i18n: { t } } = useStores()
+const { i18n: { t, resultLabel } } = useStores()
 const name = ref(props.competitor.name || "")
 const stateCode = computed(() => props.competitor.phase || props.competitor.status || "planned")
 const technicalAvailable = computed(() => props.competitor.modelKey || props.competitor.configuration || props.competitor.seed)

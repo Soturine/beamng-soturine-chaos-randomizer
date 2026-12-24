@@ -26,7 +26,7 @@ Every mode is capability-gated at runtime.
 
 Destination, Route, Recorded, Chase, Follow, and Traffic are exposed when
 their required boundary exists. Recorded uses the contract BeamNG ships
-(0.40.4 `lua/vehicle/scriptai.lua`): `ai.startRecording(true)` samples the
+(`lua/vehicle/scriptai.lua`, 0.40.4 and 0.41): `ai.startRecording(true)` samples the
 player's own car without taking control, `ai.stopRecording()` returns the path,
 and the Vehicle Lua extension `soturineChaosRandomizerPathRecorder` compacts it
 to at most 600 points and returns it through `queueGameEngineLua`. GE accepts
@@ -63,12 +63,12 @@ matching the installed API contract. Aggression is clamped to the audited
 0.3–1 range. Lane and vehicle avoidance are passed only as the installed
 string flags.
 
-Start delay and stagger produce separate real-time start timestamps so a group
-does not start on one frame. Start all, Pause all, Resume all, Stop all, and
+Start delay and stagger produce separate start times so a group does not start on one
+frame. All AI waits use simulation time and stop while the game is paused. Start all, Pause all, Resume all, Stop all, and
 Reset all operate across the bounded director registry. Reset also clears the
 route editor; stop/reset clean the temporary destination marker. Finish actions
-are Stop, Apply brakes (the audited stop behavior), Keep driving, Loop, and
-Disable AI.
+in the app are Stop and Loop. Loop runs until the opponents are stopped. Laps,
+progress and finishing order come from the distance driven along the path.
 
 Record my route starts and stops recording on the local player's vehicle (not
 on opponents, whose AI would be switched off by recording).
@@ -81,8 +81,8 @@ replans. Arrival requires final-destination proximity plus sufficiently low
 speed or stopped evidence. Timeout and missing target end with explicit
 reasons.
 
-Optional stuck actions are Do nothing, Replan, Reset AI, Respawn from DNA, and
-Mark DNF. Replan has a hard count limit. Respawn is never the default. Damaged
+Optional stuck actions in the app are Do nothing, Replan, Respawn from DNA, and
+Stop. Replan has a hard count limit. Respawn is never the default. Damaged
 vehicles are allowed to continue by default; this mod does not invent a generic
 damage threshold.
 

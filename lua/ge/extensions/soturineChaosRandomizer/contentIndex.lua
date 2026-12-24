@@ -64,6 +64,14 @@ local function sourceStrategy(item)
   return "unknown"
 end
 
+-- Content the game itself hides from its vehicle selector: test rigs, traffic
+-- stand-ins and the walking character. BeamNG marks it with isAuxiliary on the
+-- model or on a single configuration; the types cover content without the flag.
+local AUXILIARY_TYPES = {debug = true, traffic = true, proptraffic = true, propparked = true}
+local function isAuxiliary(raw, normalizedType)
+  return raw.isAuxiliary == true or AUXILIARY_TYPES[normalizedType] == true
+end
+
 local function normalizeModel(raw, aliases)
   aliases = type(aliases) == "table" and aliases or {}
   local key = raw.key or raw.model_key or raw.modelKey
@@ -91,6 +99,8 @@ local function normalizeModel(raw, aliases)
     isAutomation = raw.isAutomation == true or normalizedType == "automation",
     isTrailer = raw.isTrailer == true or normalizedType == "trailer",
     isProp = raw.isProp == true or normalizedType == "prop" or normalizedType == "props",
+    isHeavyMachinery = normalizedType == "heavy machinery",
+    isAuxiliary = isAuxiliary(raw, normalizedType),
     defaultConfig = raw.default_pc or raw.defaultConfig,
     configs = {},
     raw = util.deepCopy(raw),
@@ -111,6 +121,7 @@ local function normalizeConfig(raw, modelsByKey, aliases)
   end
   source = source or "Unknown"
   local kind = sourceKind(raw)
+  local configType = util.normalizeText(raw.Type or raw.type or "")
   local identity, pathReason = pathIdentity.create(raw.pcFilename or raw.path or key)
   if not identity then return nil, pathReason end
   local registryConfigKey = tostring(key):gsub("%.pc$", "")
@@ -137,11 +148,13 @@ local function normalizeConfig(raw, modelsByKey, aliases)
     sourceStrategy = sourceStrategy(raw),
     pathOwnership = util.deepCopy(raw.pathOwnership),
     userSaved = kind == "user" or raw.userSaved == true or raw.player == true,
-    isProp = model.isProp == true,
-    isTrailer = model.isTrailer == true,
+    isProp = model.isProp == true or configType == "prop",
+    isTrailer = model.isTrailer == true or configType == "trailer",
     isAutomation = model.isAutomation == true,
+    isAuxiliary = isAuxiliary(raw, configType),
     isDefault = model.defaultConfig == key or model.defaultConfig == raw.pcFilename or raw.default == true,
-    isStock = raw.stock == true or util.normalizeText(raw.Type or raw.type or "") == "stock",
+    isStock = raw.stock == true or configType == "stock"
+      or util.normalizeText(raw["Config Type"] or "") == "factory",
     valid = raw.valid ~= false,
     failureCount = 0,
     raw = util.deepCopy(raw),
@@ -244,47 +257,6 @@ local function build(index, rawModels, rawConfigs, builtAt, duration, aliases)
   local total = #job.models + #job.configs
   while job.modelCursor + job.configCursor < total do stepBuild(job, 256) end
   return finishBuild(job, duration)
-end
-
-local function cachePayload(index)
-  if type(index) ~= "table" or index.valid ~= true then return nil, "index_invalid" end
-  local payload = {models = {}, configs = {}, builtAt = index.builtAt, duration = index.duration}
-  for _, model in ipairs(index.models or {}) do
-    local copy = {}
-    for key, value in pairs(model) do if key ~= "configs" then copy[key] = util.deepCopy(value) end end
-    payload.models[#payload.models + 1] = copy
-  end
-  for _, config in ipairs(index.allConfigs or {}) do payload.configs[#payload.configs + 1] = util.deepCopy(config) end
-  return payload
-end
-
-local function restoreCache(index, payload)
-  if type(index) ~= "table" or type(payload) ~= "table" or type(payload.models) ~= "table"
-    or type(payload.configs) ~= "table" or #payload.models == 0 or #payload.configs == 0
-  then return false, "cache_snapshot_partial" end
-  local candidate = {models = {}, modelsByKey = {}, allConfigs = {}}
-  for _, stored in ipairs(payload.models) do
-    if type(stored) ~= "table" or type(stored.key) ~= "string" or stored.key == "" then
-      return false, "cache_model_invalid"
-    end
-    local model = util.deepCopy(stored)
-    model.configs = {}
-    candidate.models[#candidate.models + 1] = model
-    candidate.modelsByKey[model.key] = model
-  end
-  for _, stored in ipairs(payload.configs) do
-    if type(stored) ~= "table" or type(stored.modelKey) ~= "string"
-      or type(stored.key) ~= "string" or not candidate.modelsByKey[stored.modelKey]
-    then return false, "cache_config_invalid" end
-    local config = util.deepCopy(stored)
-    candidate.modelsByKey[config.modelKey].configs[#candidate.modelsByKey[config.modelKey].configs + 1] = config
-    candidate.allConfigs[#candidate.allConfigs + 1] = config
-  end
-  for _, model in ipairs(candidate.models) do table.sort(model.configs, function(a, b) return a.key < b.key end) end
-  index.models, index.modelsByKey, index.allConfigs = candidate.models, candidate.modelsByKey, candidate.allConfigs
-  index.valid, index.stale = true, false
-  index.builtAt, index.duration = payload.builtAt, tonumber(payload.duration) or 0
-  return true, {models = #index.models, configurations = #index.allConfigs, duration = index.duration}
 end
 
 local function contentAllowed(kind, filter)
@@ -408,7 +380,7 @@ local function eligibleModels(index, settings)
   settings = settings or {}
   local result = {}
   for _, model in ipairs(index.models) do
-    if #model.configs > 0
+    if #model.configs > 0 and not model.isAuxiliary
       and (settings.includeAutomation or not model.isAutomation)
       and (settings.includeTrailers or not model.isTrailer)
       and (settings.includeProps or not model.isProp)
@@ -417,7 +389,10 @@ local function eligibleModels(index, settings)
       local copy = util.deepCopy(model)
       copy.configs = {}
       for _, config in ipairs(model.configs) do
-        if config.valid and contentAllowed(config.sourceKind, settings.contentFilter)
+        if config.valid and not config.isAuxiliary
+          and (settings.includeTrailers or not config.isTrailer)
+          and (settings.includeProps or not config.isProp)
+          and contentAllowed(config.sourceKind, settings.contentFilter)
           and not isBlacklisted(index, "config", {modelKey = config.modelKey, configKey = config.key})
         then
           copy.configs[#copy.configs + 1] = util.deepCopy(config)
@@ -565,8 +540,6 @@ M.build = build
 M.beginBuild = beginBuild
 M.stepBuild = stepBuild
 M.finishBuild = finishBuild
-M.cachePayload = cachePayload
-M.restoreCache = restoreCache
 M.eligibleModels = eligibleModels
 M.eligibleConfigs = eligibleConfigs
 M.recordFailure = recordFailure

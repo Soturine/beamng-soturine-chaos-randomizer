@@ -34,6 +34,16 @@ export function createI18n() {
     return interpolate(translated, values)
   }
 
+  const has = key => messages[locale.value]?.[key] !== undefined || messages["en-US"][key] !== undefined
+
+  // Text for a backend result code. An unlisted code never reaches the player,
+  // but a failure must still read as a failure.
+  function resultLabel(code, success, values) {
+    const key = `result.${code || "unknown"}`
+    if (has(key)) return t(key, values)
+    return t(success === false ? "result.unknownFailure" : "result.unknown", values)
+  }
+
   function plural(key, count, values = {}) {
     const suffix = Number(count) === 1 ? ".one" : ".other"
     return t(`${key}${suffix}`, { ...values, count: formatNumber(count) })
@@ -57,7 +67,7 @@ export function createI18n() {
     locale, localeMode, manualLocale, t, plural, formatNumber,
     terminology: computed(() => terminologyForLocale(locale.value)),
     catalogIssues: computed(() => auditCatalog(locale.value, messages[locale.value])),
-    has: key => messages[locale.value]?.[key] !== undefined || messages["en-US"][key] !== undefined,
+    has, resultLabel,
     setGameLocale: value => { gameLocale.value = normalizeLocale(value) },
     setPreference,
   }

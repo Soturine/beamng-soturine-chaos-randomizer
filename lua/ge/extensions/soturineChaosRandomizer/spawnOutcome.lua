@@ -2,14 +2,6 @@ local util = require("ge/extensions/soturineChaosRandomizer/util")
 
 local M = {}
 
-local REASONS = {
-  DENIED_LOW_MEMORY = true,
-  DENIED_NO_SPACE = true,
-  TEMPORARY_REGISTRY = true,
-  INVALID_CONTENT = true,
-  INSTABILITY_CONFIRMED = true,
-  UNKNOWN_FAILURE = true,
-}
 
 local function normalizedIds(values)
   local result, seen = {}, {}
@@ -128,7 +120,6 @@ local function blacklistEligible(reason)
   return reason == "INVALID_CONTENT" or reason == "INSTABILITY_CONFIRMED"
 end
 
-M.REASONS = REASONS
 M.normalizedIds = normalizedIds
 M.difference = difference
 M.begin = begin

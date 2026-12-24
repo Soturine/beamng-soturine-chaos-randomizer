@@ -1,6 +1,6 @@
 {
   "source": "BeamNG.drive ui/ui-vue/src",
-  "beamngVersion": "0.40.4.0",
+  "beamngVersion": "0.41.0.0",
   "exports": {
     "@/bridge": [
       "lua",

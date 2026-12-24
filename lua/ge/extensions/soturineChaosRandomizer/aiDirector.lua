@@ -6,7 +6,13 @@ local MODES = {
   Flee = true, Traffic = true, Roam = true, Recorded = true,
 }
 local FINISH_ACTIONS = {stop = true, brake = true, keep = true, loop = true, disable = true}
-local STUCK_ACTIONS = {none = true, replan = true, reset = true, respawn = true, dnf = true}
+local STUCK_ACTIONS = {none = true, stop = true, replan = true, reset = true, respawn = true, dnf = true}
+-- Only these modes have a finish; the others run until something ends them.
+local FINITE_MODES = {Destination = true, Route = true, Recorded = true}
+local ACTIVE = {scheduled = true, confirming = true, running = true, paused = true, recovering = true}
+
+-- Path metres one parked car takes, and how long the next one stands behind it.
+local QUEUE_SPACING, QUEUE_SECONDS = 12, 2
 
 local function create(limit)
   return {entries = {}, order = {}, limit = tonumber(limit) or 32, diagnostics = {}, diagnosticLimit = 256}
@@ -30,7 +36,8 @@ local function assign(state, handle, vehicleId, mode, options, now)
     targetGeneration = options and options.targetGeneration,
     arrivalRadius = util.clamp(tonumber(options and options.arrivalRadius) or 8, 1, 100),
     arrivalSpeed = util.clamp(tonumber(options and options.arrivalSpeed) or 1.5, 0, 20),
-    timeout = util.clamp(tonumber(options and options.timeout) or 600, 10, 3600),
+    timeout = FINITE_MODES[mode] and not (options and options.loop == true)
+      and util.clamp(tonumber(options and options.timeout) or 600, 10, 4 * 3600) or nil,
     assignedAt = now or 0, lastProgressAt = now or 0, lastDistance = nil,
     replanCount = 0, maxReplans = math.max(0, math.min(10, math.floor(tonumber(options and options.maxReplans) or 2))),
     stuckTimeout = util.clamp(tonumber(options and options.stuckTimeout) or 12, 3, 120),
@@ -74,13 +81,27 @@ local function observe(state, handle, observation, now)
     if not entry.routeProgress or progress > entry.routeProgress then entry.lastProgressAt = now end
     entry.routeProgress = progress
   end
-  if now - (entry.startedAt or entry.assignedAt) >= entry.timeout then return "timeout", "ai_timeout" end
+  if entry.timeout and now - (entry.startedAt or entry.assignedAt) >= entry.timeout then
+    return "timeout", "ai_timeout"
+  end
+  if observation.routeDone == true then
+    entry.arrivedAt = now
+    return "arrived", "route_done"
+  end
   local finalPoint = observation.finalPointReached ~= false
   if distance and distance <= entry.arrivalRadius and finalPoint
     and (speed == nil or speed <= entry.arrivalSpeed or observation.aiStopped == true)
   then
     entry.arrivedAt = now
     return "arrived", "arrival_confirmed"
+  end
+  -- The game's AI waits behind a car that already parked on the finish.
+  local queued = tonumber(observation.arrivedAhead) or 0
+  if queued > 0 and observation.remaining and observation.remaining <= entry.arrivalRadius + QUEUE_SPACING * queued
+    and speed and speed < entry.minimumSpeed and now - (entry.lastProgressAt or now) >= QUEUE_SECONDS
+  then
+    entry.arrivedAt = now
+    return "arrived", "arrived_in_queue"
   end
   if entry.monitorStuck and now - (entry.lastProgressAt or now) >= entry.stuckTimeout
     and (speed == nil or speed < entry.minimumSpeed)
@@ -108,26 +129,33 @@ local function setStatus(state, handle, status, reason)
   return true
 end
 
+-- controller(entry, disable) sends the vehicle command for one entry.
 local function controlAll(state, action, now, controller)
   if action ~= "pause" and action ~= "resume" and action ~= "stop" and action ~= "reset" then
     return 0, "ai_control_invalid"
   end
   local affected = 0
+  local function apply(handle, entry, disable, status, reason)
+    if type(controller) == "function" and entry.status ~= "scheduled" and entry.status ~= "paused" then
+      controller(entry, disable)
+    end
+    setStatus(state, handle, status, reason)
+    affected = affected + 1
+  end
   for _, handle in ipairs(state.order) do
     local entry = state.entries[handle]
     if entry then
-      if action == "pause" and entry.status == "running" then
-        if type(controller) == "function" then controller(entry.vehicleId, false) end
-        setStatus(state, handle, "paused", "user_pause")
-        affected = affected + 1
+      if action == "pause" and ACTIVE[entry.status] and entry.status ~= "paused" then
+        entry.remainingDelay = entry.status == "scheduled" and math.max(0, entry.startAt - (tonumber(now) or 0)) or 0
+        apply(handle, entry, false, "paused", "user_pause")
       elseif action == "resume" and entry.status == "paused" then
-        entry.startAt = tonumber(now) or 0
+        entry.startAt = (tonumber(now) or 0) + (entry.remainingDelay or 0)
         setStatus(state, handle, "scheduled", "user_resume")
         affected = affected + 1
-      elseif action == "stop" or action == "reset" then
-        if type(controller) == "function" then controller(entry.vehicleId, action == "reset") end
-        setStatus(state, handle, "stopped", "user_" .. action)
-        affected = affected + 1
+      elseif action == "stop" and ACTIVE[entry.status] then
+        apply(handle, entry, false, "stopped", "user_stop")
+      elseif action == "reset" and entry.status ~= "released" then
+        apply(handle, entry, true, "stopped", "user_reset")
       end
     end
   end
@@ -148,6 +176,8 @@ local function list(state)
         dispatchResult = entry.dispatchResult, dispatchFailureReason = entry.dispatchFailureReason,
         modeConfirmation = entry.modeConfirmation and entry.modeConfirmation.status or nil,
         startAt = entry.startAt, startedAt = entry.startedAt, targetGeneration = entry.targetGeneration,
+        name = entry.name, progress = entry.routeProgress, laps = entry.laps,
+        finishPosition = entry.finishPosition, elapsed = entry.elapsed,
       }
     end
   end
@@ -163,5 +193,7 @@ M.log = log
 M.observe = observe
 M.requestReplan = requestReplan
 M.MODES = MODES
+M.ACTIVE = ACTIVE
+M.FINITE_MODES = FINITE_MODES
 
 return M
