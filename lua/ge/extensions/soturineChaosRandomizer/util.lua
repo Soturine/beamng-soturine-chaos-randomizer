@@ -36,12 +36,14 @@ end
 local function sortedKeys(source)
   local keys = {}
   if type(source) ~= "table" then return keys end
+  local onlyText = true
   for key in pairs(source) do
     keys[#keys + 1] = key
+    onlyText = onlyText and type(key) == "string"
   end
-  table.sort(keys, function(a, b)
-    return tostring(a) < tostring(b)
-  end)
+  -- Same order either way; without the function it takes a fraction of the time.
+  if onlyText then table.sort(keys)
+  else table.sort(keys, function(a, b) return tostring(a) < tostring(b) end) end
   return keys
 end
 

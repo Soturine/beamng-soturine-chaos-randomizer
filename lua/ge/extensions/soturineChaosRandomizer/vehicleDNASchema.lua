@@ -184,6 +184,8 @@ local function validateEntry(entry, options)
   metadataValid, metadataReason = boundedMetadata(entry.extensions or {}, M.MAX_EXTENSION_ELEMENTS, "dna_extensions")
   if not metadataValid then return false, metadataReason end
 
+  -- The parts first: the text of the whole entry below is built from theirs.
+  local memo = options.memo or {}
   for key, value in pairs({
     settings = entry.generation.settings,
     environment = entry.environment,
@@ -191,7 +193,7 @@ local function validateEntry(entry, options)
     final = entry.final,
     dependencies = entry.dependencies or {},
   }) do
-    local expected = fingerprint.fingerprint(value)
+    local expected = fingerprint.fingerprint(value, nil, memo)
     if type(entry.fingerprints[key]) ~= "string" or entry.fingerprints[key] ~= expected then
       return false, "dna_fingerprint_mismatch:" .. key
     end
@@ -200,7 +202,7 @@ local function validateEntry(entry, options)
     return false, "dna_starting_fingerprint_missing"
   end
 
-  local canonical, canonicalError, canonicalMetrics = fingerprint.canonicalize(entry)
+  local canonical, canonicalError, canonicalMetrics = fingerprint.canonicalize(entry, nil, memo)
   if not canonical then return false, canonicalError end
   if #canonical > (options.maxEntryBytes or M.MAX_ENTRY_BYTES) then return false, "dna_entry_size_limit" end
   return true, nil, {canonicalBytes = #canonical, elements = canonicalMetrics.elements}

@@ -59,8 +59,10 @@ local function create(options)
     tuning = tuning,
     paints = paints,
   }
-  local finalFingerprint = fingerprint.fingerprint(finalPayload)
-  local settingsFingerprint = fingerprint.fingerprint(settings)
+  -- These parts go into the entry as they are, so its validation reuses their text.
+  local written = {memo = {}}
+  local finalFingerprint = fingerprint.fingerprint(finalPayload, nil, written.memo)
+  local settingsFingerprint = fingerprint.fingerprint(settings, nil, written.memo)
   local environment = {
     beamNGVersion = tostring(options.gameVersion or "unknown"),
     extensionVersion = tostring(options.extensionVersion or "unknown"),
@@ -68,10 +70,10 @@ local function create(options)
     schemaVersion = schema.SCHEMA_VERSION,
     generatorVersion = schema.GENERATOR_VERSION,
   }
-  local environmentFingerprint = fingerprint.fingerprint(environment)
-  local baseFingerprint = fingerprint.fingerprint(basePayload)
+  local environmentFingerprint = fingerprint.fingerprint(environment, nil, written.memo)
+  local baseFingerprint = fingerprint.fingerprint(basePayload, nil, written.memo)
   local dependencyPayload = type(options.dependencies) == "table" and util.deepCopy(options.dependencies) or {}
-  local dependencyFingerprint = fingerprint.fingerprint(dependencyPayload)
+  local dependencyFingerprint = fingerprint.fingerprint(dependencyPayload, nil, written.memo)
   local idSource = table.concat({seed, tostring(capture.modelKey), tostring(finalFingerprint), tostring(options.timestamp or os.time())}, ":")
   local idFingerprint = fingerprint.digest(idSource):gsub("^scrfp1%-", "")
 
@@ -128,9 +130,9 @@ local function create(options)
     lockProfile = options.lockProfile and util.deepCopy(options.lockProfile) or nil,
     thumbnail = options.thumbnail and util.deepCopy(options.thumbnail) or nil,
   }
-  local valid, reason = schema.validateEntry(entry)
+  local valid, reason = schema.validateEntry(entry, written)
   if not valid then return nil, reason end
-  return entry
+  return entry, nil, written
 end
 
 M.create = create

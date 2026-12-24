@@ -502,6 +502,24 @@ tests.publishing_a_large_library_does_not_serialize_it = function()
   equal(afterUpdate, calls - afterUpdate, "one changed entry is the only one validated again")
 end
 
+tests.v090_a_vehicle_is_written_once_when_it_is_checked = function()
+  local entry = sampleDNA({tuning = {{name = "$camber", value = 0.5}}})
+  local plain, _, metrics = vehicleDNAFingerprint.canonicalize(entry)
+  local memo = {}
+  vehicleDNAFingerprint.canonicalize(entry.final, nil, memo)
+  -- Proof that the kept text is used, and that it changes neither text nor count.
+  local text, count = memo[entry.final].text, memo[entry.final].elements
+  local reused, _, reusedMetrics = vehicleDNAFingerprint.canonicalize(entry, nil, memo)
+  equal(reused, plain); equal(reusedMetrics.elements, metrics.elements)
+  memo[entry], memo[entry.final] = nil, {text = '"kept"', elements = count}
+  truthy(vehicleDNAFingerprint.canonicalize(entry, nil, memo):find('"final":"kept"', 1, true) and not text:find("kept", 1, true))
+  equal(select(2, vehicleDNAFingerprint.canonicalize(entry, {maxElements = count}, memo)), "canonical_element_limit")
+  -- A changed part is still caught: nothing is remembered between two checks.
+  truthy(vehicleDNASchema.validateEntry(entry))
+  entry.final.tuning[1].value = 0.6
+  equal(select(2, vehicleDNASchema.validateEntry(entry)), "dna_fingerprint_mismatch:final")
+end
+
 tests.canonical_errors_still_name_the_exact_path = function()
   local function reason(value, options) return select(2, vehicleDNAFingerprint.canonicalize(value, options)) end
   equal(reason({a = {1, {b = 0 / 0}}}), "canonical_non_finite_number:$.a[2].b")

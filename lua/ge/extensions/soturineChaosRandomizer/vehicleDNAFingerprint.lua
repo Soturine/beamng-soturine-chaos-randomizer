@@ -32,12 +32,21 @@ end
 
 -- Only the length of the path is carried down; the readable path of an error is
 -- put together on the way back up, so a valid value never pays for it.
-local function canonicalize(value, options)
+-- memo keeps the text of each value it is asked for, by identity: a vehicle
+-- is then written once and its parts are signed from the same text. Only for one
+-- pass over data that nobody changes meanwhile.
+local function canonicalize(value, options, memo)
   options = util.shallowMerge(DEFAULT_LIMITS, options or {})
   local maxDepth, maxElements = options.maxDepth, options.maxElements
   local maxStringLength, maxPathLength = options.maxStringLength, options.maxPathLength
   local seen = {}
   local elements = 0
+  local quoted = {} -- the same few words fill most of a vehicle
+  local function quote(text)
+    local result = quoted[text]
+    if not result then result = escapeString(text); quoted[text] = result end
+    return result
+  end
 
   -- Failure: nil, error code, path below the current value (nil when the code has no path).
   local function encode(current, depth, pathLength)
@@ -56,9 +65,15 @@ local function canonicalize(value, options)
     end
     if kind == "string" then
       if #current > maxStringLength then return nil, "canonical_string_limit", "" end
-      return escapeString(current)
+      return quote(current)
     end
     if kind ~= "table" then return nil, "canonical_unsupported_type:" .. kind, "" end
+    local known = memo and memo[current]
+    if known then
+      elements = elements + known.elements
+      if elements > maxElements then return nil, "canonical_element_limit" end
+      return known.text
+    end
     if seen[current] then return nil, "canonical_cycle", "" end
     seen[current] = true
     elements = elements + 1
@@ -88,7 +103,7 @@ local function canonicalize(value, options)
         seen[current] = nil
         return nil, err, path and "." .. key .. path
       end
-      output[position] = escapeString(key) .. ":" .. encoded
+      output[position] = quote(key) .. ":" .. encoded
     end
     seen[current] = nil
     return "{" .. table.concat(output, ",") .. "}"
@@ -96,6 +111,7 @@ local function canonicalize(value, options)
 
   local canonical, err, path = encode(value, 0, 1)
   if not canonical then return nil, path and err .. ":$" .. path or err, {elements = elements} end
+  if memo and type(value) == "table" then memo[value] = {text = canonical, elements = elements} end
   return canonical, nil, {elements = elements}
 end
 
@@ -111,8 +127,8 @@ local function digest(text)
   return string.format("scrfp1-%08X%08X", first, second)
 end
 
-local function fingerprint(value, options)
-  local canonical, err, metrics = canonicalize(value, options)
+local function fingerprint(value, options, memo)
+  local canonical, err, metrics = canonicalize(value, options, memo)
   if not canonical then return nil, err end
   return digest(canonical), canonical, metrics
 end
