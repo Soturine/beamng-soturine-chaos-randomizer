@@ -370,8 +370,8 @@ check(Object.keys(beamNG0394.managed).length, 2)
 check(beamNG0394.managedAI.policy.driveInLane, true)
 check(new Set(beamNG0394.resourceIncidents.map(value => value.expected)).size, 3)
 
-const hostLocales = await Promise.all(["en-US", "pt-BR", "es-ES"].map(async locale =>
-  JSON.parse(await source(`locales/translations/${locale}/main.translation.json`))))
+const hostLocales = await Promise.all(["en-US", "pt_BR", "pt_PT", "es_ES", "es_419"].map(async locale =>
+  JSON.parse(await source(`locales/translations/${locale}/soturineChaosRandomizer.translation.json`))))
 for (const catalog of hostLocales) {
   truthy(catalog["ui.apps.soturineChaosRandomizer.name"])
   truthy(catalog["ui.apps.soturineChaosRandomizer.description"])

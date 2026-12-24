@@ -243,6 +243,41 @@ tests.v078_bounded_spawn_solver_recovers_and_reports_evidence = function()
   equal(distantReport.totalAttempts, 4)
 end
 
+-- Live run on small_island: a bus slot was fine in the middle and 8 m higher at
+-- one end, so the game pushed the bus 5 m out of its place.
+tests.v081_the_whole_footprint_needs_even_ground = function()
+  local frame = {
+    position = {x = 0, y = 0, z = 5}, forward = {x = 0, y = 1, z = 0},
+    right = {x = 1, y = 0, z = 0},
+  }
+  local function world(height, normal)
+    return function(position)
+      return true, {point = {x = position.x, y = position.y, z = height(position.x, position.y)},
+        normal = normal or {x = 0, y = 0, z = 1}}
+    end
+  end
+  local bus = {mode = "Right", count = 1, spacing = 6, vehicleDimensions = {{width = 2.5, length = 12.6}}}
+  -- A rock under one end of the ideal slot.
+  local rock = world(function(x, y) return x > 4 and x < 8 and y > 4 and y < 8 and 4 or 0 end)
+  local moved = assert(spawnDirector.plan(frame, bus, rock, {}))
+  equal(moved.planning.rejectionSummary.uneven_ground, 1)
+  equal(moved.placements[1].attempt, 2)
+  -- The same rock is outside the box of a short car, which keeps the ideal slot.
+  local short = assert(spawnDirector.plan(frame, {mode = "Right", count = 1, spacing = 6,
+    vehicleDimensions = {{width = 2, length = 4}}}, rock, {}))
+  equal(short.placements[1].attempt, 1)
+  -- An even hill and a kerb are not obstacles.
+  local tilt = math.rad(15)
+  local hill = world(function(_, y) return y * math.tan(tilt) end, {x = 0, y = -math.sin(tilt), z = math.cos(tilt)})
+  equal(assert(spawnDirector.plan(frame, bus, hill, {})).placements[1].attempt, 1)
+  local kerb = world(function(x) return x > 6 and 0.2 or 0 end)
+  equal(assert(spawnDirector.plan(frame, bus, kerb, {})).placements[1].attempt, 1)
+  -- With no even place anywhere the ideal slot is still used: never worse than before.
+  local rubble = world(function(_, y) return y % 5 end)
+  local kept = assert(spawnDirector.plan(frame, bus, rubble, {}))
+  equal(kept.placements[1].position.x, 6); equal(kept.placements[1].position.y, 0)
+end
+
 tests.v079_final_formation_origin_heading_clearance_and_rigid_fallback_are_independent = function()
   local adapterFixture = {
     cameraFrame = function() return true, {

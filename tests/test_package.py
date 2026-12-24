@@ -53,9 +53,18 @@ class PackageTests(unittest.TestCase):
             "lua/ge/extensions/soturineChaosRandomizer.lua",
             "ui/modules/apps/soturineChaosRandomizer/app.png",
             "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-64.png",
-            "locales/translations/pt-BR/main.translation.json",
+            "locales/translations/pt_BR/soturineChaosRandomizer.translation.json",
         ):
             self.assertIn(required, names)
+        # The game merges the *.translation.json files of a language folder. A file named like one
+        # of its own replaces it, and a folder it does not have becomes a language in its menu.
+        game_languages = {"de_DE", "en-US", "es_419", "es_ES", "fr_FR", "ja_JP", "ko_KR", "pl_PL",
+                          "pt_BR", "pt_PT", "ru_RU", "zh_Hans", "zh_Hant"}
+        for name in names:
+            if name.startswith("locales/"):
+                _, _, language, filename = name.split("/")
+                self.assertIn(language, game_languages)
+                self.assertEqual(filename, "soturineChaosRandomizer.translation.json")
         roots = {name.split("/", 1)[0] for name in names}
         self.assertTrue({"lua", "ui", "settings", "locales"}.issubset(roots))
         self.assertNotIn("soturine_chaos_randomizer", roots)

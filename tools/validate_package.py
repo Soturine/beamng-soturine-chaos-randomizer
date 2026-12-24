@@ -69,9 +69,11 @@ REQUIRED_PATHS = {
     "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-256.png",
     "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-64.png",
     "settings/soturineChaosRandomizer/defaults.json",
-    "locales/translations/en-US/main.translation.json",
-    "locales/translations/pt-BR/main.translation.json",
-    "locales/translations/es-ES/main.translation.json",
+    "locales/translations/en-US/soturineChaosRandomizer.translation.json",
+    "locales/translations/pt_BR/soturineChaosRandomizer.translation.json",
+    "locales/translations/pt_PT/soturineChaosRandomizer.translation.json",
+    "locales/translations/es_ES/soturineChaosRandomizer.translation.json",
+    "locales/translations/es_419/soturineChaosRandomizer.translation.json",
 }
 REQUIRED_ROOTS = {"lua", "ui", "settings", "locales"}
 FORBIDDEN_COMPONENTS = {
