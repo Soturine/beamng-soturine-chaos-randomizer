@@ -11,6 +11,7 @@ the three service modules export named functions read from their source.
 """
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -32,11 +33,18 @@ def named_exports(path):
 
 
 bridge = next(p for p in (src / "bridge").glob("index.*"))
-# The launcher records the installed build here (Windows user folder).
-version = (Path.home() / "AppData/Local/BeamNG/BeamNG.drive.ini").read_text(encoding="utf-8-sig")
+
+
+def installed_version(executable):
+    """FileVersion from the Windows VS_FIXEDFILEINFO resource (signature FEEF04BD)."""
+    data = executable.read_bytes()
+    high, low = struct.unpack_from("<II", data, data.index(b"\xbd\x04\xef\xfe") + 8)
+    return ".".join(map(str, (high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF)))
+
+
 snapshot = {
     "source": "BeamNG.drive ui/ui-vue/src",
-    "beamngVersion": re.search(r"version = (\S+)", version).group(1),
+    "beamngVersion": installed_version(game / "Bin64" / "BeamNG.drive.x64.exe"),
     "exports": {
         "@/bridge": named_exports(bridge),
         "@/services/events": named_exports(src / "services" / "events.js"),

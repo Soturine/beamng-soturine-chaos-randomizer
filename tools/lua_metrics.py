@@ -96,7 +96,10 @@ def run_lua_files(root: Path, script: str, selections: list[dict[str, str]]) -> 
                 encoding="utf-8",
                 newline="\n",
             )
-            jobs.append(([str(console), "file", str(bootstrap)], game_root, None))
+            # Its own user folder keeps the console log out of the player's data.
+            user = stage / f"user{index}"
+            user.mkdir()
+            jobs.append(([str(console), "file", str(bootstrap), "-userpath", str(user)], game_root, None))
         return run_parallel(jobs)
     finally:
         if stage.exists():
