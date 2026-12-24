@@ -79,11 +79,13 @@
     const height = kind => Math.max(-12, (wheels[kind].r - 40) * 1.1);
     const rise = [height(car.rear), height(car.front)];
     const tilt = Math.atan2(rise[0] - rise[1], fx - rx) * 180 / Math.PI;
+    // Tall bodies get short antennas, so that they stay below the headline.
+    const mast = Math.min(96, roof - Math.max(...rise) + 14);
     const parts = {
       wing: `<path d="M${dx + 6} ${dy + 2}L${dx - 4} ${dy - 34}M${dx + 34} ${dy + 2}L${dx + 24} ${dy - 34}" stroke="#241710" stroke-width="5"/><path d="M${dx - 34} ${dy - 40}L${dx + 50} ${dy - 32}L${dx + 50} ${dy - 25}L${dx - 34} ${dy - 29}Z" fill="#241710"/><path d="M${dx - 38} ${dy - 54}h9v36h-9z" fill="#241710"/>`,
       lights: `<path d="M${r1 - 74} ${roof - 4}h70" stroke="#241710" stroke-width="6"/>${[0, 1, 2, 3].map(i => `<circle cx="${r1 - 68 + i * 19}" cy="${roof - 14}" r="8" fill="#ffe9a8" stroke="#241710" stroke-width="3"/>`).join("")}`,
-      antennas: `<path d="M${r0 + 14} ${roof + 2}Q${r0 + 8} ${roof - 50} ${r0 - 12} ${roof - 96}M${r0 + 34} ${roof + 2}Q${r0 + 30} ${roof - 40} ${r0 + 14} ${roof - 78}" fill="none" stroke="#241710" stroke-width="3"/>`,
-      spare: `<rect x="${(r0 + r1) / 2 - 44}" y="${roof - 25}" width="88" height="23" rx="8" fill="#1d1a18"/><path d="M${(r0 + r1) / 2 - 20} ${roof - 25}v26M${(r0 + r1) / 2 + 20} ${roof - 25}v26" stroke="${"#f36a21"}" stroke-width="5"/>`,
+      antennas: `<path d="M${r0 + 14} ${roof + 2}Q${r0 + 8} ${roof - mast / 2} ${r0 - 12} ${roof - mast}M${r0 + 34} ${roof + 2}Q${r0 + 30} ${roof - mast * .4} ${r0 + 14} ${roof - mast * .8}" fill="none" stroke="#241710" stroke-width="3"/>`,
+      spare: `<rect x="${r0 - 4}" y="${roof - 25}" width="74" height="23" rx="8" fill="#1d1a18"/><path d="M${r0 + 14} ${roof - 25}v26M${r0 + 48} ${roof - 25}v26" stroke="#f36a21" stroke-width="5"/>`,
       stack: `<path d="M${r0 - 10} 190V${roof - 34}q0 -12 -14 -12" fill="none" stroke="#9aa0a3" stroke-width="11"/>`,
       bumper: `<path d="M${b.rear - 26} 184h40v34h-40z" fill="#4d4a47"/><path d="M${b.rear - 26} 196h40" stroke="#2c2a28" stroke-width="4"/>`,
       ram: `<path d="M${b.front - 6} 212h30V146l-14 -12M${b.front - 4} 176h28" fill="none" stroke="#3a3d40" stroke-width="9" stroke-linejoin="round"/>`,
@@ -135,7 +137,7 @@
     language(document.documentElement.lang === "pt" ? "en" : "pt");
     describe(car);
   });
-  const asked = new URLSearchParams(location.search).get("lang");
-  language((asked || navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en");
-  show("RAPOSA");
+  const address = new URLSearchParams(location.search);
+  language((address.get("lang") || navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en");
+  show(address.get("seed"));
 })();
