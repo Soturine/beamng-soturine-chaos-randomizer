@@ -49,6 +49,7 @@ export function vehicleDisplayName(entry, t) {
   const savedName = clean(entry?.name)
   const generatedDefault = modelKey && savedName.toLocaleLowerCase() === `${modelKey} dna`.toLocaleLowerCase()
   if (savedName && !generatedDefault && savedName !== t("garage.defaultName")) return savedName
+  if (clean(entry?.modelLabel)) return clean(entry.modelLabel)
   if (KNOWN_MODELS[modelKey]) return KNOWN_MODELS[modelKey]
   if (modelKey) return titleCase(modelKey)
   return savedName || t("garage.defaultName")

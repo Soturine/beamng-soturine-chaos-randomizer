@@ -301,6 +301,7 @@ function M.create(ctx)
         forward = playerForwardOk and playerForward or frame.forward,
         normal = {x = 0, y = 0, z = 1},
         dimensions = playerDimensions,
+        name = contentIndex.vehicleName(runtime.index, spawnAdapter.objectModelKey(playerVehicleId)),
       }
     end
     return {plan = plan, frame = frame, playerPlacement = playerPlacement,
@@ -830,7 +831,8 @@ function M.create(ctx)
       if type(playerDimensions) == "table" then playerDimensions.source = "actual_vehicle_bounds" end
       if positionOk then
         plan.playerPlacement = {position = position, forward = frameOk and playerFrame.forward or frame.forward,
-          normal = {x = 0, y = 0, z = 1}, dimensions = playerDimensions, vehicleId = playerVehicleId}
+          normal = {x = 0, y = 0, z = 1}, dimensions = playerDimensions, vehicleId = playerVehicleId,
+          name = contentIndex.vehicleName(runtime.index, spawnAdapter.objectModelKey(playerVehicleId))}
       end
     end
     return plan

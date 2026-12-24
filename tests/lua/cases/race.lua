@@ -684,6 +684,45 @@ tests.v081_race_progress_is_a_share_of_all_the_cars = function()
   equal(raceManager.overallProgress(lineup, nil, 1), 1)
 end
 
+-- Owner request after 0.8.0: the lineup shows the car, not "Competitor 2".
+tests.v081_cars_are_named_after_the_vehicle_until_the_player_renames_them = function()
+  local contentIndex = require("ge/extensions/soturineChaosRandomizer/contentIndex")
+  local index = {modelsByKey = {
+    pickup = {name = "D-Series", brand = "Gavril"}, vivace = {name = "Cherrier Vivace", brand = "Cherrier"},
+    box = {name = "Box", brand = ""},
+  }}
+  equal(contentIndex.vehicleName(index, "pickup"), "Gavril D-Series")
+  equal(contentIndex.vehicleName(index, "vivace"), "Cherrier Vivace")
+  equal(contentIndex.vehicleName(index, "box"), "Box")
+  equal(contentIndex.vehicleName(index, "gone"), nil)
+  equal(contentIndex.vehicleName({}, "pickup"), nil)
+
+  local lineup = assert(raceManager.create({count = 4, episodeSeed = "names"}))
+  equal(raceManager.nameAfterVehicle(lineup, 1, "Gavril D-Series"), true)
+  equal(raceManager.nameAfterVehicle(lineup, 2, "Gavril D-Series"), true)
+  lineup.competitors[3].name = "Rival"
+  equal(raceManager.nameAfterVehicle(lineup, 3, "Cherrier Vivace"), false)
+  equal(raceManager.nameAfterVehicle(lineup, 4, nil), false)
+  equal(lineup.competitors[1].name, "Gavril D-Series")
+  equal(lineup.competitors[2].name, "Gavril D-Series (2)")
+  equal(lineup.competitors[3].name, "Rival")
+  equal(raceManager.nameAfterVehicle(lineup, 4, string.rep("x", 200)), true)
+  truthy(lineupSchema.validate(lineup))
+
+  -- World labels: the car's name, or only the number while there is no car yet.
+  local plan = {options = {}, placements = {{position = {x = 0, y = 0, z = 0}}, {position = {x = 5, y = 0, z = 0}}}}
+  local fresh = assert(raceManager.create({count = 2, episodeSeed = "labels"}))
+  raceManager.nameAfterVehicle(fresh, 1, "Gavril D-Series")
+  local preview = racePreview.build("final_grid", plan, fresh,
+    {position = {x = 0, y = 9, z = 0}, name = "Ibishu Covet"}, true)
+  equal(preview.slots[1].label, "P - Ibishu Covet")
+  equal(preview.slots[2].label, "1 - Gavril D-Series")
+  equal(preview.slots[3].label, "2")
+  raceManager.nameAfterVehicle(fresh, 2, "Hirochi Sunburst")
+  racePreview.update(preview, fresh)
+  equal(preview.slots[3].label, "2 - Hirochi Sunburst")
+end
+
 -- Owner finding in 0.8.0: BeamNG centers the car on the slot. Measured in 0.41,
 -- the reference node is 1.8 m from the center in a crew pickup, 4.8 m in a bus.
 tests.v081_long_vehicles_are_planned_and_checked_by_their_center = function()

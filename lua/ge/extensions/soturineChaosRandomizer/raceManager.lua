@@ -843,6 +843,22 @@ local function record(lineup, index, result, dna, targetGeneration)
   return true
 end
 
+local function defaultName(index) return "Competitor " .. tostring(index) end
+
+-- Names an accepted car after its vehicle. A name typed by the player is never replaced.
+local function nameAfterVehicle(lineup, index, vehicleName)
+  local competitor = lineup and lineup.competitors and lineup.competitors[index]
+  if not competitor or type(vehicleName) ~= "string" or vehicleName == ""
+    or competitor.name ~= defaultName(index)
+  then return false end
+  local base, taken = vehicleName:sub(1, 70), {}
+  for _, other in ipairs(lineup.competitors) do taken[other.name] = true end
+  local name, copy = base, 2
+  while taken[name] do name, copy = base .. " (" .. copy .. ")", copy + 1 end
+  competitor.name = name
+  return true
+end
+
 local function reorder(lineup, index, newPosition)
   local competitor = lineup and lineup.competitors and lineup.competitors[index]
   newPosition = math.floor(tonumber(newPosition) or -1)
@@ -1063,6 +1079,7 @@ M.domainSeed = domainSeed
 M.create = create
 M.nextCompetitor = nextCompetitor
 M.record = record
+M.nameAfterVehicle = nameAfterVehicle
 M.setPhase = setPhase
 M.cancel = cancel
 M.resolveFailure = resolveFailure

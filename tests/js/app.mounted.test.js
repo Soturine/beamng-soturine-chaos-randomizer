@@ -477,6 +477,21 @@ describe("mounted Runtime UI", () => {
     expect(wrapper.findAll("button").find(button => button.text() === "Generate cars").attributes("disabled")).toBeUndefined()
     wrapper.unmount()
   })
+  it("shows the car's name, and a numbered placeholder while there is no car", async () => {
+    const { wrapper, stores } = mountShell()
+    stores.uiLayout.setTab("race")
+    stores.uiLayout.state.raceStep = "setup"
+    stores.race.state.lineup.current = { id: "l", generationState: "lineup_processing", summary: {}, competitors: [
+      { index: 1, id: "a", name: "Gavril D-Series", status: "ready" },
+      { index: 2, id: "b", name: "Competitor 2", status: "planned" },
+    ] }
+    await settle()
+    const [first, second] = wrapper.findAll(".scr-competitor header input")
+    expect(first.element.value).toBe("Gavril D-Series")
+    expect(second.element.value).toBe("")
+    expect(second.attributes("placeholder")).toBe("Car 2")
+    wrapper.unmount()
+  })
   it("keeps preview and placement independent and refreshes an active preview on changes", async () => {
     const { wrapper, stores, command } = mountShell()
     stores.uiLayout.setTab("race")

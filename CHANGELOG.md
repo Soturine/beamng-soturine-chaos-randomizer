@@ -6,6 +6,10 @@ All notable changes are documented here using [Keep a Changelog](https://keepach
 
 Fixes from the first owner session of v0.8.0.
 
+### Changed
+
+- Opponents are named after their car, such as *Gavril D-Series*, in the lineup, the AI list and the world markers. The garage uses the same names. Names you type are kept.
+
 ### Fixed
 
 - Position All left long vehicles out. Car sizes were never read in the real game, and slots were planned and checked by the reference node instead of the center of the car.

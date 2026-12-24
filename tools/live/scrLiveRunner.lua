@@ -207,12 +207,15 @@ case("RACE", "A Race generates and places opponents without moving the player", 
   evidence.generation, evidence.summary = current.generationState, current.summary
   evidence.slots = {}
   for _, item in ipairs(current.competitors or {}) do
-    evidence.slots[#evidence.slots + 1] = {model = item.modelKey, status = item.status, code = item.failureCode, warning = item.warning}
+    evidence.slots[#evidence.slots + 1] = {name = item.name, model = item.modelKey, status = item.status, code = item.failureCode, warning = item.warning}
   end
   evidence.playerMoved = position:distance(positionOf(player))
   check(seated, "the player was taken out of the vehicle")
   check(current.generationState == "lineup_ready", "generation ended as " .. tostring(current.generationState))
   check(evidence.playerMoved < 1, "the player's vehicle moved")
+  for _, item in ipairs(current.competitors) do
+    check(not tostring(item.name):find("^Competitor %d+$"), "a ready car was not named after its vehicle")
+  end
   lineupSlots = current.competitors
 end)
 

@@ -2,7 +2,7 @@
   <article class="scr-competitor" bng-nav-item>
     <header>
       <span class="scr-position">{{ competitor.position || competitor.index }}</span>
-      <input v-model="name" :aria-label="t('common.rename')" maxlength="128" @change="rename" />
+      <input v-model="name" :aria-label="t('common.rename')" :placeholder="t('race.carNumber', { index: competitor.index })" maxlength="80" @change="rename" />
       <span class="scr-state-label">{{ t(`race.slotState.${stateCode}`) }}</span>
     </header>
     <small v-if="recoveryLabel" class="scr-slot-recovery">{{ recoveryLabel }}</small>
@@ -43,7 +43,9 @@ import { useStores } from "../../stores/index.js"
 const props = defineProps({ competitor: { type: Object, required: true } })
 const emit = defineEmits(["move", "failure", "remove", "rename"])
 const { i18n: { t, resultLabel } } = useStores()
-const name = ref(props.competitor.name || "")
+// The stored "Competitor N" only means "no car yet"; the card says it in the player's language.
+const shownName = value => /^Competitor \d+$/.test(value || "") ? "" : value || ""
+const name = ref(shownName(props.competitor.name))
 const stateCode = computed(() => props.competitor.phase || props.competitor.status || "planned")
 const technicalAvailable = computed(() => props.competitor.modelKey || props.competitor.configuration || props.competitor.seed)
 const recoveryLabel = computed(() => {
@@ -56,6 +58,6 @@ const recoveryLabel = computed(() => {
 })
 const readinessValue = value => t(value === true ? "race.readinessValue.ready"
   : value === false ? "race.readinessValue.notReady" : "race.readinessValue.unknown")
-watch(() => props.competitor.name, value => { name.value = value || "" })
+watch(() => props.competitor.name, value => { name.value = shownName(value) })
 const rename = () => name.value && emit("rename", props.competitor, name.value)
 </script>

@@ -586,6 +586,7 @@
   "errors.panelFailed": "El panel encontró un error.",
   "errors.reloadPanel": "Recargar panel",
   "status.attempt": "Intento {current} de {total}",
+  "race.carNumber": "Coche {index}",
   "race.slotState.planned": "Planificado",
   "race.slotState.selecting_vehicle": "Seleccionando vehículo",
   "race.slotState.spawning_vehicle": "Creando vehículo",

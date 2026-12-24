@@ -628,6 +628,10 @@ function M.create(ctx)
         competitor.warning = "Generation did not retain an independent competitor vehicle"
         accepted = false
       end
+      if accepted then
+        raceManager.nameAfterVehicle(lineup, competitor.index,
+          contentIndex.vehicleName(runtime.index, competitor.modelKey))
+      end
       if accepted and type(active.vehicleId) == "number"
         and active.vehicleId ~= active.lineupPlayerVehicleId
       then

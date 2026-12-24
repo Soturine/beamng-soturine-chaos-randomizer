@@ -211,6 +211,12 @@ local function objectExists(vehicleId)
   return ok and object ~= nil
 end
 
+local function objectModelKey(vehicleId)
+  if not objectExists(vehicleId) then return nil end
+  local ok, value = pcall(function() return getObjectByID(vehicleId):getJBeamFilename() end)
+  return ok and type(value) == "string" and value ~= "" and value or nil
+end
+
 local function vehicleDimensions(vehicleId, targetGeneration)
   if type(getObjectByID) ~= "function" then return nil, "vehicle_lookup_unavailable" end
   local ok, object = pcall(getObjectByID, vehicleId)
@@ -353,6 +359,7 @@ M.objectCenter = objectCenter
 M.objectCenterFrame = objectCenterFrame
 M.objectExists = objectExists
 M.vehicleDimensions = vehicleDimensions
+M.objectModelKey = objectModelKey
 M.invalidateDimensions = invalidateDimensions
 M.vehicleIds = vehicleIds
 M.objectSpeed = objectSpeed
