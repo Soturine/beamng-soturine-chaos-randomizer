@@ -56,11 +56,16 @@ tests.v090_the_interface_does_not_receive_the_parts_of_each_opponent = function(
   local registry = require("ge/extensions/soturineChaosRandomizer/managedVehicleRegistry")
   local state = registry.create()
   registry.register(state, 9, {name = "Car", config = {partsTree = {}}, spawnTransform = {x = 1}})
-  local public, private = registry.publicList(state)[1], registry.list(state)[1]
-  equal(public.metadata.config, nil); equal(public.metadata.name, "Car"); equal(public.vehicleId, 9)
-  truthy(private.metadata.config)
-  public.metadata.spawnTransform.x = 2
-  equal(registry.list(state)[1].metadata.spawnTransform.x, 1)
+  local public = registry.publicList(state)[1]
+  equal(public.metadata, nil); equal(public.lastKnownState, nil)
+  equal(public.name, "Car"); equal(public.vehicleId, 9)
+  truthy(registry.list(state)[1].metadata.config)
+  public.spawnTransform.x = 2
+  equal(registry.list(state)[1].spawnTransform.x, 1)
+  -- A car renamed in the lineup is found under its new name.
+  registry.register(state, 10, {name = "Old", lineupId = "l", lineupCompetitorId = "c1"})
+  equal(registry.publicList(state, {id = "l", competitors = {{id = "c1", name = "New"}}})[2].name, "New")
+  equal(registry.publicList(state, {id = "other", competitors = {{id = "c1", name = "New"}}})[2].name, "Old")
 end
 
 tests.v090_copy_with_replaces_one_field_and_shares_nothing_else = function()
