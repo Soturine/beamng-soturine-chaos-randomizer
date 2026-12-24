@@ -39,7 +39,7 @@ Suggested description:
 - [ ] Confirm the SHA-256 file matches the uploaded ZIP.
 - [ ] Confirm the in-game title is **Soturine's Chaos Randomizer**.
 
-BeamNG's Mod Manager/Repository pipeline owns outer package listing metadata. The project currently controls only its UI App `app.json` name/description/icon. Do not invent `mod_info/<id>/info.json`, a Repository resource ID, or server fields before the platform assigns/provides them. Recheck the current submission workflow and use platform-generated metadata where required.
+The ZIP carries its own Mod Manager card, `mod_info/SOTURINECHAOSRANDOMIZER/`: title, description, author, version and picture. It has no resource ID, tag ID, user ID or other field that the BeamNG repository assigns, and the package validator refuses them. Without a tag ID the game does not ask its repository for updates of this mod. When the mod is submitted, the repository adds its own folder with its own ID: remove this one from the submitted ZIP, because the game reads only the first card it finds.
 
 ## Media checklist
 

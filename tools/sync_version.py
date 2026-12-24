@@ -15,6 +15,7 @@ JSON_FIELDS = {
     "package-lock.json": (("version",), ("packages", "", "version")),
     "COMPATIBILITY.json": (("modVersion",),),
     "ui/modules/apps/soturineChaosRandomizer/app.json": (("version",),),
+    "mod_info/SOTURINECHAOSRANDOMIZER/info.json": (("version_string",),),
 }
 TEXT_PATTERNS = {
     "lua/ge/extensions/soturineChaosRandomizer/main.lua": (

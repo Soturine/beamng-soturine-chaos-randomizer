@@ -1,142 +1,97 @@
-# Soturine's Chaos Randomizer
+<p align="center">
+  <img src="ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-256.png" width="150" alt="Orange fox, the logo of the mod">
+</p>
 
-Soturine's Chaos Randomizer is an experimental BeamNG.drive HUD App for
-deterministic vehicle randomization. It combines bounded Chaos operations,
-  Vehicle DNA capture and restore, and multi-vehicle Events/AI orchestration in one
-native Runtime UI Vue app.
+<h1 align="center">Soturine's Chaos Randomizer</h1>
 
-## Features
+<p align="center">
+  A BeamNG.drive mod that randomizes your vehicle, keeps the best ones in a garage<br>
+  and fills the map with AI opponents.
+</p>
 
-- **Random Car** selects and binds one verified replacement vehicle.
-- **Scramble** changes the currently bound vehicle without spawning a clone.
-- **Full Random** runs vehicle, parts, tuning, paint, validation, and recovery as
-  one owned transaction.
-- **Garage** stores, compares, imports, exports, mutates, and restores Vehicle
-  DNA with explicit compatibility checks.
-- **Events** previews Race generation and final-grid footprints without world mutation,
-  generates isolated competitor slots, places owned vehicles, and controls only
-  their managed AI.
-- AI presets include Follow, Convoy, Chase, Flee, Traffic, Roam and mixed-role
-  Swarm, plus Destination, Route and **Recorded route** (opponents replay a path
-  you drove). Each car's AI mode is confirmed from the vehicle, not assumed.
-- **Split-screen aware:** no Chaos, Race cleanup, placement or AI
-  action touches a car another local player is in.
-- Reproducible seeds, locks, progress, diagnostics, cancellation, and Undo are
-  available throughout the app.
+<p align="center">
+  <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases"><b>Download</b></a> ·
+  <a href="docs/USER_GUIDE.md">User guide</a> ·
+  <a href="docs/TROUBLESHOOTING.md">Problems?</a> ·
+  <a href="#em-português">Em português</a>
+</p>
 
-## Current UI
+![The app in four views: Chaos, Garage, Events formation and Events behavior](docs/images/interface.png)
 
-The app has three tabs, Chaos, Garage and Events, and its settings behind the
-gear. It speaks twelve languages. It uses BeamNG Runtime UI components, controller/UINav navigation, an actual compact
-presentation, localized status messages, and technical identifiers only in
-explicit diagnostic views. Normal height follows useful content by default,
-while an explicit user-sized AppHost remains stable. Layout responds to measured
-app width while BeamNG owns outer placement. Local artwork and CSS are packaged with the mod; runtime
-access does not depend on a CDN or `node_modules`.
+<sub>The interface of v0.9.0 with example data, drawn outside the game.</sub>
 
-## Installation
+## What it does
 
-1. Download the mod ZIP and checksum from the
-   [latest GitHub release](https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases/latest).
-   Use the named mod asset, not GitHub's automatic source archive.
-2. Verify the SHA-256 checksum.
-3. Place the ZIP, without extracting it, in the active BeamNG user folder's
-   `mods` directory.
-4. Disable older copies of the Randomizer, start BeamNG, enter a level, then add
-   the app from **UI Apps**.
+**Chaos**
 
-See [Installation](docs/INSTALLATION.md) for exact verification and upgrade
-steps.
+- **Random Car** swaps your vehicle for another one you have installed.
+- **Scramble** keeps your vehicle and mixes its parts, tuning and paint.
+- **Full Random** does both: a new vehicle, then everything mixed.
+- The **Chaos** slider goes from small changes to complete madness. Locks keep the parts you choose, and Undo brings back the previous vehicle.
 
-## Quick start
+**Garage**
 
-Open **Chaos**, choose a seed mode, and run Random Car, Scramble, or Full
-Random. Keep **Details** open when collecting evidence. Use **Cancel safely**
-instead of deleting an in-flight vehicle. For Race, configure Cars first, wait
-for every slot to reach a terminal state, then follow Setup, Formation,
-Behavior and Start. Simple behavior presets are visible first; route and
-recovery controls are advanced.
+- Save a vehicle you like and bring back the same parts, tuning and paint later.
+- Compare two vehicles, or export one to share it.
 
-## Modes
+**Events**
 
-- Chaos is single-target and enforces explicit physical ownership.
-- Garage operations are data-first; destructive restore occurs only after
-  preflight and confirmed target evidence.
-- Events/Race counts the player separately from generated opponents and gives each
-  competitor a stable slot identity, generation, seed, and owned vehicle set.
-- The ownership layer carries environment, local/network/owner identity and
-  authority. It is future-ready architecture, not a BeamMP support claim.
-- Settings controls content policies, locks, safety, persistence, language, and
-  diagnostic detail.
+- Create opponents, preview the formation on the ground and line them all up with one click.
+- Tell them to follow you, drive in convoy, chase, flee, roam, cause traffic or swarm around you.
+- Send them to a destination, along a route, or along a path that you drove yourself.
 
-## Compatibility
+It works with the vehicles of the game and with installed mods. In split-screen, it never touches a vehicle that another player is in.
 
-The declared target (BeamNG 0.41) and minimum (0.39) live in
-[`COMPATIBILITY.json`](COMPATIBILITY.json). Compatibility claims are
-evidence-based: automated validation can pass while in-game validation remains
-**Pending owner validation**. See
-[BeamNG 0.41 compatibility](docs/BEAMNG_0.41_COMPATIBILITY.md) and
-[current validation](docs/status/CURRENT_VALIDATION.md). The current owner-live
-checklist is [v0.8.1 live results](docs/testing/v0.8.1/LIVE_RESULTS.md).
-The ZIP is for PC; BeamNG does not support mods on PS5.
+## Install
 
-## Data and safety
+1. Open the [releases page](https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases) and download `soturine_chaos_randomizer_<version>.zip` from the newest release. Do not use the "Source code" files.
+2. Put the ZIP in the `mods` folder of BeamNG **without extracting it**. On Windows it is usually `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods`.
+3. Remove any older ZIP of this mod. Your settings and saved vehicles stay.
+4. Start BeamNG, enter a map, open **UI Apps** and add **Soturine's Chaos Randomizer**.
 
-The mod writes only its settings, cache, Vehicle DNA library, lineups, and
-managed thumbnails below its own BeamNG user-data namespace. Imported data is
-bounded and treated as inert JSON. Recovery and cleanup require operation,
-generation, target, and ownership evidence; unrelated vehicles must never be
-deleted or mutated.
+[Installation](docs/INSTALLATION.md) also explains how to check the downloaded file.
 
-Read [Security](SECURITY.md), [Safety model](docs/SAFETY_MODEL.md), and
-[Vehicle DNA](docs/VEHICLE_DNA.md) before testing third-party content.
+## First steps
 
-## Experimental limitations
+1. In **Chaos**, press **Full random**. Too wild? Lower the slider and try again.
+2. Found a good one? Open **Garage** and save it.
+3. In **Events**, generate a few opponents, choose a formation, press **Place all**, choose a behavior and start.
 
-- The project is published as a prerelease until the owner executes the
-  versioned matrix against the downloaded release asset.
-- Outer HUD placement and saved-frame migration belong to BeamNG's AppHost;
-  the child app changes its content geometry but does not call private host APIs.
-- Renderer-, driver-, mod-, and vehicle-specific behavior needs live evidence.
-- Exact restore depends on compatible content; safe partial results are reported
-  rather than silently claimed as exact.
+If something takes too long, use **Cancel safely** in the app instead of deleting the vehicle.
 
-## Documentation
+## Good to know
 
-- [User guide](docs/USER_GUIDE.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [UI protocol](docs/UI_PROTOCOL.md)
-- [AI behaviors](docs/PLAYGROUND.md)
-- [Multiplayer readiness](docs/MULTIPLAYER_READINESS.md)
-- [Localization terminology](docs/I18N_TERMINOLOGY.md)
-- [Brand assets](docs/BRANDING.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Testing evidence](docs/testing/)
-- [Changelog](CHANGELOG.md) and [GitHub Releases](https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases)
+- The mod is **experimental**. A random vehicle can come out impossible to drive; that is part of the fun, and Undo is there for it.
+- It is made for BeamNG.drive **0.41**. The minimum is 0.39.
+- The interface follows the language of the game: English, Português (Brasil), Español, Deutsch, Français, Polski, Русский, Українська, Čeština, Svenska, Türkçe and 中文（简体）. Nine of them still need a review by native speakers; corrections are welcome.
+- There is no online multiplayer support, and BeamNG does not support mods on PS5.
+- Vehicles from other mods can miss parts or behave in unexpected ways.
+- The mod saves only its own settings, saved vehicles and pictures, in its own folder. It uses no internet connection.
 
-## Development
+What was tested, and what still waits for a test in the real game, is in [current validation](docs/status/CURRENT_VALIDATION.md).
 
-The repository uses Lua compatible with the BeamNG runtime, Vue 3 SFCs, plain
-runtime CSS, Node-based UI checks, and Python packaging tests. Start with:
+## Em português
+
+O mod sorteia o seu veículo, guarda os melhores em uma garagem e enche o mapa de adversários controlados pela IA.
+
+1. Abra a [página de versões](https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases) e baixe o arquivo `soturine_chaos_randomizer_<versão>.zip` da mais nova. Não use os arquivos "Source code".
+2. Coloque o ZIP na pasta `mods` do BeamNG **sem extrair**. No Windows, ela costuma ficar em `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods`.
+3. Remova o ZIP antigo do mod, se houver. Suas configurações e seus carros salvos continuam lá.
+4. Abra o jogo, entre em um mapa, abra os **Apps de interface** e adicione o **Soturine's Chaos Randomizer**.
+
+Para começar, aperte **Aleatório total**. Gostou do carro? Salve na **Garagem**. Quer companhia? Gere adversários em **Eventos**.
+
+## For developers
 
 ```text
 npm ci --ignore-scripts
 npm run verify
 ```
 
-`npm run verify` runs the static, UI, Lua and Python checks once and then
-builds and validates the deterministic mod package in `dist/`. With BeamNG
-installed, `python tools/live_run.py` also runs that package in the real game,
-without a window and with its own user folder.
+`npm run verify` runs every check once and builds the package in `dist/`. With BeamNG installed, `python tools/live_run.py` also runs that package in the real game, without a window and with its own user folder.
 
-## Contributing
-
-Keep changes deterministic, bounded, and covered at the lowest useful layer.
-Do not convert automated or fixture evidence into a live BeamNG claim. Follow
-[`AGENTS.md`](AGENTS.md), preserve unrelated work, and update the appropriate
-versioned evidence when behavior changes.
+Read [`AGENTS.md`](AGENTS.md) before changing something, and [Architecture](docs/ARCHITECTURE.md) to find your way around. More: [UI protocol](docs/UI_PROTOCOL.md), [safety model](docs/SAFETY_MODEL.md), [Vehicle DNA](docs/VEHICLE_DNA.md), [AI behaviors](docs/PLAYGROUND.md), [translations](docs/I18N.md), [test evidence](docs/testing/), [security](SECURITY.md) and [changelog](CHANGELOG.md).
 
 ## License
 
-Licensed under [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for required
-attribution.
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the required attribution. This is a fan project, not made or endorsed by BeamNG GmbH.

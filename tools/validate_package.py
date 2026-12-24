@@ -78,6 +78,8 @@ REQUIRED_PATHS = {
     "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-256.png",
     "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-64.png",
     "settings/soturineChaosRandomizer/defaults.json",
+    "mod_info/SOTURINECHAOSRANDOMIZER/icon.jpg",
+    "mod_info/SOTURINECHAOSRANDOMIZER/info.json",
     "locales/translations/en-US/soturineChaosRandomizer.translation.json",
     "locales/translations/pt_BR/soturineChaosRandomizer.translation.json",
     "locales/translations/pt_PT/soturineChaosRandomizer.translation.json",
@@ -90,7 +92,10 @@ REQUIRED_PATHS = {
     "locales/translations/zh_Hans/soturineChaosRandomizer.translation.json",
     "locales/translations/zh_Hant/soturineChaosRandomizer.translation.json",
 }
-REQUIRED_ROOTS = {"lua", "ui", "settings", "locales"}
+REQUIRED_ROOTS = {"lua", "ui", "settings", "locales", "mod_info"}
+MOD_CARD_PATH = "mod_info/SOTURINECHAOSRANDOMIZER/info.json"
+# Fields only the BeamNG repository may assign.
+REPOSITORY_FIELDS = {"resource_id", "resource_version_id", "current_version_id", "tagid", "user_id", "path"}
 FORBIDDEN_COMPONENTS = {
     ".git",
     ".github",
@@ -221,7 +226,7 @@ def validate_archive(archive_path: Path, expected_version: str | None = None) ->
 
         machine_path = re.compile(rb"(?:[A-Za-z]:\\|/" + rb"Users/|/" + rb"home/)")
         for info in infos:
-            if info.filename.lower().endswith(".png"):
+            if info.filename.lower().endswith((".png", ".jpg")):
                 continue
             if machine_path.search(archive.read(info)):
                 raise PackageValidationError(f"Machine path found in {info.filename}")
@@ -240,6 +245,7 @@ def validate_archive(archive_path: Path, expected_version: str | None = None) ->
         if compatibility.get("schemaVersion") != 2 or compatibility.get("uiRuntime") != "native-runtime-ui-vue":
             raise PackageValidationError("Compatibility metadata does not declare the native Vue runtime")
         validate_compatibility_versions(compatibility)
+        validate_mod_card(json.loads(archive.read(MOD_CARD_PATH).decode("utf-8")), expected_version)
 
         packaged_version = archive.read("VERSION").decode("utf-8").strip()
         if packaged_version != expected_version:
@@ -255,6 +261,18 @@ def validate_archive(archive_path: Path, expected_version: str | None = None) ->
                 raise PackageValidationError(f"Brand asset requires transparent and opaque pixels: {path}")
 
     return names
+
+
+def validate_mod_card(card: dict, expected_version: str) -> None:
+    """The card BeamNG's Mod Manager shows. A newer copy wins over an older one by last_update."""
+    if card.get("version_string") != expected_version:
+        raise PackageValidationError("The mod card version does not match VERSION")
+    if any(not isinstance(card.get(key), str) or not card[key] for key in ("title", "tag_line", "username", "text")):
+        raise PackageValidationError("The mod card needs a title, description and author")
+    if len(card["title"]) > 30 or card.get("icon") != "icon.jpg" or not isinstance(card.get("last_update"), int):
+        raise PackageValidationError("The mod card title, picture or date is invalid")
+    if REPOSITORY_FIELDS & set(card):
+        raise PackageValidationError("The mod card claims an identity only the BeamNG repository assigns")
 
 
 def png_dimensions(data: bytes) -> tuple[int, int]:
