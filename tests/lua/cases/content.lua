@@ -25,6 +25,7 @@ local validator = S.validator
 local vehicleIdentity = S.vehicleIdentity
 local vehicleTargetTracker = S.vehicleTargetTracker
 
+local raceManager = S.raceManager
 local tests = {}
 
 tests.weighted_selection = function()
@@ -478,6 +479,60 @@ tests.v075_vehicle_identity_authority_is_bounded = function()
   equal(denied, false)
   equal(deniedReason, "vehicle_authority_not_mutable")
 
+end
+
+-- Field names and values as BeamNG 0.41 writes them in info.json/info_*.json.
+tests.v080_real_registry_fields_drive_the_pools = function()
+  local function model(key, kind, extra)
+    return util.shallowMerge({key = key, Name = key, Type = kind, Source = "BeamNG - Official"}, extra or {})
+  end
+  local function config(modelKey, key, extra)
+    return util.shallowMerge({model_key = modelKey, key = key, Configuration = key, Source = "BeamNG - Official",
+      pcFilename = "/vehicles/" .. modelKey .. "/" .. key .. ".pc"}, extra or {})
+  end
+  local index = contentIndex.create()
+  truthy(contentIndex.build(index, {
+    model("coupe", "Car", {["Derby Class"] = "Sports Car", ["Body Style"] = "Coupe"}),
+    model("semi", "Truck", {["Derby Class"] = "Heavy Truck"}),
+    model("haul", "Heavy Machinery", {["Derby Class"] = "Heavy Truck"}),
+    model("stand_in", "Traffic", {isAuxiliary = true}), model("test_rig", "Debug"),
+    model("walker", "Car", {isAuxiliary = true}), model("crusher", "Trailer"),
+  }, {
+    config("coupe", "sport", {["Config Type"] = "Factory", ["Fuel Type"] = "Gasoline", Drivetrain = "RWD"}),
+    config("coupe", "wagon", {["Config Type"] = "Custom", ["Body Style"] = "Wagon", ["Fuel Type"] = "Diesel"}),
+    config("semi", "tractor"), config("semi", "frame_only", {isAuxiliary = true}),
+    config("semi", "box", {Type = "Trailer"}),
+    config("haul", "standard"), config("stand_in", "sedan", {Type = "PropTraffic"}),
+    config("test_rig", "base"), config("walker", "base"), config("crusher", "base"),
+  }, 1, 0.1))
+  local function keys(settings)
+    local result = {}
+    for _, item in ipairs(contentIndex.eligibleConfigs(index, util.shallowMerge({contentFilter = "everything"}, settings))) do
+      result[#result + 1] = item.modelKey .. "/" .. item.key
+    end
+    return table.concat(result, " ")
+  end
+  equal(keys({}), "coupe/sport coupe/wagon haul/standard semi/tractor")
+  equal(keys({includeTrailers = true, includeProps = true, includeAutomation = true}),
+    "coupe/sport coupe/wagon crusher/base haul/standard semi/box semi/tractor")
+
+  local models = contentIndex.eligibleModels(index, {contentFilter = "everything"})
+  local sport, wagon = models[1].configs[1], models[1].configs[2]
+  equal(sport.isStock, true); equal(wagon.isStock, false)
+  local traits = raceManager.verifiedTraits(models[1], wagon)
+  equal(traits.vehicleClass, "Sports Car"); equal(traits.bodyType, "Wagon")
+  equal(traits.propulsion, "Diesel"); equal(traits.drivetrain, nil); equal(traits.family, "coupe")
+  equal(raceManager.verifiedTraits(models[1], sport).bodyType, "Coupe")
+
+  local function racers(preset)
+    local result = {}
+    for _, item in ipairs(raceManager.filterModels(models, raceManager.presetOptions(preset), {})) do
+      result[#result + 1] = item.key
+    end
+    return table.concat(result, " ")
+  end
+  equal(racers("Balanced"), "coupe semi")
+  equal(racers("Maximum Chaos"), "coupe haul semi")
 end
 
 return tests

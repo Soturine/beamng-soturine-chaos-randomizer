@@ -1312,9 +1312,9 @@ tests.v067_race_policy_inventory_and_roundtrip = function()
   local expected = {
     "avoidDuplicateModels", "avoidDuplicateConfigurations", "avoidDuplicateFamilies",
     "maximumSameFamily", "diversifyVehicleClasses", "diversifyPropulsion",
-    "diversifyDrivetrain", "diversifySource", "diversifyWheelStyles",
+    "diversifyDrivetrain", "diversifySource",
     "diversifyBodyTypes", "allowOfficialVehicles", "allowModVehicles",
-    "allowAutomationVehicles", "allowTrailers", "allowProps",
+    "allowAutomationVehicles", "allowTrailers", "allowProps", "allowHeavyMachinery",
   }
   for _, key in ipairs(expected) do truthy(raceManager.RULE_DEFAULTS[key] ~= nil, "missing policy " .. key) end
   local lineup = assert(raceManager.create({
@@ -1753,6 +1753,30 @@ tests.v077_formation_selection_and_canonical_order_are_renderer_independent = fu
   equal(summary.placementReady, 1)
   equal(summary.drivable, 0)
   equal(summary.aiReady, 0)
+end
+
+tests.v080_variety_prefers_differences_without_becoming_predictable = function()
+  local function vehicle(key, class, body)
+    return {key = key, sourceKind = "official", raw = {["Derby Class"] = class, ["Body Style"] = body},
+      configs = {{modelKey = key, key = "base", sourceKind = "official"}}}
+  end
+  local rules = raceManager.presetOptions("Maximum Chaos")
+  local function pool(models, previous)
+    local result, seen = raceManager.filterModels(models, rules, previous), {}
+    for _, model in ipairs(result) do seen[model.key] = true end
+    return seen, #result
+  end
+  local first = {traits = {verified = {modelKey = "old", vehicleClass = "Compact", bodyType = "Sedan"}}}
+  -- Few vehicles: the most different ones win, and an undocumented mod still competes.
+  local seen, count = pool({vehicle("same", "Compact", "Sedan"), vehicle("other", "Truck", "Pickup"),
+    vehicle("undocumented")}, {first})
+  equal(count, 2); truthy(seen.other); truthy(seen.undocumented)
+  -- Many vehicles and only one entirely different: it must not be a certainty.
+  local models = {vehicle("unique", "Truck", "Pickup")}
+  for index = 1, 12 do models[#models + 1] = vehicle("body" .. index, "Compact", "Wagon") end
+  for index = 1, 12 do models[#models + 1] = vehicle("same" .. index, "Compact", "Sedan") end
+  seen, count = pool(models, {first})
+  equal(count, 13); truthy(seen.unique); truthy(seen.body1); equal(seen.same1, nil)
 end
 
 return tests

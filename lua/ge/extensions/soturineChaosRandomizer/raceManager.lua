@@ -16,9 +16,10 @@ local RULE_DEFAULTS = {
   avoidDuplicateFamilies = false, maximumSameFamily = 2,
   diversifyVehicleClasses = true, diversifyPropulsion = false,
   diversifyDrivetrain = false, diversifySource = true,
-  diversifyWheelStyles = false, diversifyBodyTypes = false,
+  diversifyBodyTypes = false,
   allowOfficialVehicles = true, allowModVehicles = true,
   allowAutomationVehicles = false, allowTrailers = false, allowProps = false,
+  allowHeavyMachinery = false,
 }
 
 local PARTICIPATION_MODES = {player = true, spectator = true}
@@ -132,13 +133,13 @@ local function aiEligibility(competitor, managedReady, modeAvailable)
   return true, "race_ai_eligible"
 end
 
+-- The names with spaces are the ones BeamNG writes in info_*.json.
 local TRAIT_FIELDS = {
-  family = {"family", "Family", "platform", "Platform"},
-  vehicleClass = {"vehicleClass", "VehicleClass", "class", "Class", "type", "Type"},
-  propulsion = {"propulsion", "Propulsion", "fuelType", "FuelType"},
-  drivetrain = {"drivetrain", "Drivetrain", "driveType", "DriveType"},
-  wheelStyle = {"wheelStyle", "WheelStyle"},
-  bodyType = {"bodyType", "BodyType", "bodyStyle", "BodyStyle"},
+  family = {"family", "Family", "platform", "Platform", "vehicleFamily"},
+  vehicleClass = {"vehicleClass", "VehicleClass", "Derby Class", "class", "Class"},
+  propulsion = {"Fuel Type", "fuelType", "FuelType", "propulsion", "Propulsion"},
+  drivetrain = {"Drivetrain", "drivetrain", "driveType", "DriveType"},
+  bodyType = {"Body Style", "bodyType", "BodyType", "bodyStyle", "BodyStyle"},
 }
 
 -- Candidate policy owned by a preset. Fixed presets are immutable templates;
@@ -148,8 +149,9 @@ local POLICY_FIELDS = {
   "acceptPartial", "acceptMetadataUncertain", "acceptPotentiallyUndrivable",
   "avoidDuplicateModels", "avoidDuplicateConfigurations", "avoidDuplicateFamilies", "maximumSameFamily",
   "diversifyVehicleClasses", "diversifyPropulsion", "diversifyDrivetrain", "diversifySource",
-  "diversifyWheelStyles", "diversifyBodyTypes",
+  "diversifyBodyTypes",
   "allowOfficialVehicles", "allowModVehicles", "allowAutomationVehicles", "allowTrailers", "allowProps",
+  "allowHeavyMachinery",
   "maxAttemptsPerCompetitor", "maxConsecutiveFailures", "retainAcceptedOnCancel",
 }
 
@@ -158,9 +160,11 @@ local BALANCED_POLICY = {
   avoidDuplicateModels = true, avoidDuplicateConfigurations = true, avoidDuplicateFamilies = false,
   maximumSameFamily = 2,
   diversifyVehicleClasses = true, diversifyPropulsion = false, diversifyDrivetrain = false,
-  diversifySource = true, diversifyWheelStyles = false, diversifyBodyTypes = false,
+  diversifySource = true, diversifyBodyTypes = false,
   allowOfficialVehicles = true, allowModVehicles = true, allowAutomationVehicles = false,
   allowTrailers = false, allowProps = false,
+  -- Mining trucks and loaders weigh up to 75 t and cannot keep a race pace.
+  allowHeavyMachinery = false,
   maxAttemptsPerCompetitor = 3, maxConsecutiveFailures = 4, retainAcceptedOnCancel = true,
 }
 
@@ -169,7 +173,7 @@ local PRESET_POLICIES = {
   ["Maximum Chaos"] = util.shallowMerge(BALANCED_POLICY, {
     acceptPartial = true, acceptPotentiallyUndrivable = true,
     diversifyPropulsion = true, diversifyDrivetrain = true,
-    diversifyWheelStyles = true, diversifyBodyTypes = true,
+    diversifyBodyTypes = true, allowHeavyMachinery = true,
   }),
   -- Accepts stable unusual mod vehicles; runtime integrity and slot ownership
   -- remain mandatory while metadata and drivability are advisory.
@@ -229,12 +233,10 @@ local function cleanEvidence(value)
 end
 
 local function firstEvidence(sources, keys)
-  for _, source in ipairs(sources) do
-    if type(source) == "table" then
-      for _, key in ipairs(keys) do
-        local value = cleanEvidence(source[key])
-        if value then return value end
-      end
+  for _, key in ipairs(keys) do
+    for _, source in ipairs(sources) do
+      local value = type(source) == "table" and cleanEvidence(source[key])
+      if value then return value end
     end
   end
   return nil
@@ -243,7 +245,7 @@ end
 local function verifiedTraits(model, config)
   model = type(model) == "table" and model or {}
   config = type(config) == "table" and config or {}
-  local sources = {config, config.raw, model, model.raw}
+  local sources = {config, config.raw or {}, model, model.raw or {}}
   local result = {
     modelKey = cleanEvidence(config.modelKey or model.key),
     configuration = cleanEvidence(config.key),
@@ -251,8 +253,11 @@ local function verifiedTraits(model, config)
     automation = model.isAutomation == true or config.isAutomation == true,
     trailer = model.isTrailer == true or config.isTrailer == true,
     prop = model.isProp == true or config.isProp == true,
+    heavyMachinery = model.isHeavyMachinery == true,
   }
   for field, keys in pairs(TRAIT_FIELDS) do result[field] = firstEvidence(sources, keys) end
+  -- "Type" on a configuration means something else, so only the model's counts.
+  result.vehicleClass = result.vehicleClass or cleanEvidence(model.type)
   return result
 end
 
@@ -260,8 +265,8 @@ local function metadataUncertain(traits)
   traits = type(traits) == "table" and traits or {}
   local source = util.normalizeText(traits.sourceKind)
   local sourceKnown = source == "official" or source == "mod" or source == "user"
-  local descriptiveEvidence = traits.family or traits.vehicleClass or traits.propulsion
-    or traits.drivetrain or traits.wheelStyle or traits.bodyType
+  local descriptiveEvidence = traits.vehicleClass or traits.propulsion
+    or traits.drivetrain or traits.bodyType
   return not sourceKnown or descriptiveEvidence == nil
 end
 
@@ -285,6 +290,7 @@ local function hardAllowed(rules, candidate, previous)
   if candidate.automation and rules.allowAutomationVehicles == false then return false, "automation_disabled" end
   if candidate.trailer and rules.allowTrailers == false then return false, "trailer_disabled" end
   if candidate.prop and rules.allowProps == false then return false, "prop_disabled" end
+  if candidate.heavyMachinery and rules.allowHeavyMachinery == false then return false, "heavy_machinery_disabled" end
   local familyCount = 0
   for _, old in ipairs(previous) do
     if rules.avoidDuplicateModels and sameEvidence(candidate.modelKey, old.modelKey) then return false, "duplicate_model" end
@@ -303,52 +309,67 @@ local DIVERSITY_FIELDS = {
   {rule = "diversifyPropulsion", field = "propulsion"},
   {rule = "diversifyDrivetrain", field = "drivetrain"},
   {rule = "diversifySource", field = "sourceKind"},
-  {rule = "diversifyWheelStyles", field = "wheelStyle"},
   {rule = "diversifyBodyTypes", field = "bodyType"},
 }
 
+-- One point per enabled rule that the candidate does not repeat. Missing
+-- metadata is not a repetition: a sparsely documented mod keeps its chance.
 local function diversityScore(rules, candidate, previous)
   local score = 0
   for _, descriptor in ipairs(DIVERSITY_FIELDS) do
-    local value = candidate[descriptor.field]
-    if rules[descriptor.rule] and value ~= nil then
-      local duplicate = false
-      for _, old in ipairs(previous) do if sameEvidence(value, old[descriptor.field]) then duplicate = true; break end end
-      if not duplicate then score = score + 1 end
+    if rules[descriptor.rule] then
+      score = score + 1
+      for _, old in ipairs(previous) do
+        if sameEvidence(candidate[descriptor.field], old[descriptor.field]) then score = score - 1; break end
+      end
     end
   end
   return score
 end
 
+-- Insisting on the single most different vehicle would make a lineup
+-- predictable, so variety settles for less until this many models remain.
+local DIVERSE_POOL_MODELS = 6
+
 local function filterModels(models, rules, acceptedCompetitors)
   rules = type(rules) == "table" and rules or RULE_DEFAULTS
   local old = previousTraits(acceptedCompetitors)
-  local allowed, bestScore = {}, -1
+  local allowed, bestScore, modelsAt = {}, 0, {}
   for _, model in ipairs(type(models) == "table" and models or {}) do
-    local configs = {}
+    local configs, modelScore = {}, -1
     for _, config in ipairs(model.configs or {}) do
       local traits = verifiedTraits(model, config)
-      local ok = hardAllowed(rules, traits, old)
-      if ok then
+      if hardAllowed(rules, traits, old) then
         local score = diversityScore(rules, traits, old)
         configs[#configs + 1] = {config = config, score = score}
-        if score > bestScore then bestScore = score end
+        modelScore = math.max(modelScore, score)
       end
     end
-    if #configs > 0 then allowed[#allowed + 1] = {model = model, configs = configs} end
+    if #configs > 0 then
+      allowed[#allowed + 1] = {model = model, configs = configs}
+      modelsAt[modelScore] = (modelsAt[modelScore] or 0) + 1
+      bestScore = math.max(bestScore, modelScore)
+    end
+  end
+  local target = math.min(DIVERSE_POOL_MODELS, math.ceil(#allowed / 4))
+  local minimumScore, reached = bestScore, modelsAt[bestScore] or 0
+  while reached < target do
+    minimumScore = minimumScore - 1
+    reached = reached + (modelsAt[minimumScore] or 0)
   end
   local result = {}
   for _, group in ipairs(allowed) do
-    local copy = util.deepCopy(group.model)
-    copy.configs = {}
+    local configs = {}
     for _, item in ipairs(group.configs) do
-      -- Diversity rules are preferences. Unknown metadata is never invented or
-      -- rejected, and hard allow/duplicate rules remain authoritative.
-      if bestScore <= 0 or item.score == bestScore then copy.configs[#copy.configs + 1] = util.deepCopy(item.config) end
+      if item.score >= minimumScore then configs[#configs + 1] = item.config end
     end
-    if #copy.configs > 0 then result[#result + 1] = copy end
+    if #configs > 0 then
+      local copy = util.shallowMerge(group.model, {})
+      copy.configs = configs
+      result[#result + 1] = copy
+    end
   end
-  return result, {eligible = #result, bestDiversityScore = math.max(0, bestScore), previousWithEvidence = #old}
+  return result, {eligible = #result, bestDiversityScore = bestScore, previousWithEvidence = #old}
 end
 
 local function domainSeed(lineup, competitor, domain, attempt)
@@ -389,7 +410,7 @@ local RELAXATION_LEVELS = {
   {name = "relaxed_traits", rules = {
     avoidDuplicateFamilies = false, maximumSameFamily = 32,
     diversifyVehicleClasses = false, diversifyPropulsion = false, diversifyDrivetrain = false,
-    diversifySource = false, diversifyWheelStyles = false, diversifyBodyTypes = false,
+    diversifySource = false, diversifyBodyTypes = false,
   }},
   {name = "repeated_model", rules = {avoidDuplicateModels = false}},
   {name = "repeated_configuration", rules = {avoidDuplicateConfigurations = false}},

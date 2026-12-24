@@ -24,8 +24,8 @@ const options = stores.race.state.options
 const { t } = stores.i18n
 const groups = [
   { title: "race.duplicates", fields: ["avoidDuplicateModels", "avoidDuplicateConfigurations", "avoidDuplicateFamilies"] },
-  { title: "race.diversity", fields: ["diversifyVehicleClasses", "diversifyPropulsion", "diversifyDrivetrain", "diversifySource", "diversifyWheelStyles", "diversifyBodyTypes"] },
-  { title: "race.sources", fields: ["allowOfficialVehicles", "allowModVehicles", "allowAutomationVehicles", "allowTrailers", "allowProps"] },
+  { title: "race.diversity", fields: ["diversifyVehicleClasses", "diversifyPropulsion", "diversifyDrivetrain", "diversifySource", "diversifyBodyTypes"] },
+  { title: "race.sources", fields: ["allowOfficialVehicles", "allowModVehicles", "allowAutomationVehicles", "allowTrailers", "allowProps", "allowHeavyMachinery"] },
   { title: "race.failures", fields: ["acceptPartial", "acceptMetadataUncertain", "acceptPotentiallyUndrivable", "retainAcceptedOnCancel"] },
 ]
 const presetPolicies = computed(() => stores.race.state.lineup?.presetPolicies)
