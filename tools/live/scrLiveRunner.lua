@@ -135,6 +135,20 @@ local function chaos(action, limit)
     pause(1)
   end
 end
+-- A mod file with the path of a game file replaces it for as long as the mod is active.
+case("LOCALES", "The game keeps its own texts and finds the name of the app", function(evidence)
+  local own = jsonReadFile("/locales/translations/en-US/main.translation.json") or {}
+  evidence.gameTexts = tableSize(own)
+  evidence.languages, evidence.names = {}, {}
+  for _, item in ipairs(core_locales.getAvailableLanguages()) do
+    evidence.languages[#evidence.languages + 1] = item.key
+    evidence.names[item.key] = core_locales.getLocale(item.key)["ui.apps.soturineChaosRandomizer.name"] or "missing"
+  end
+  check(evidence.gameTexts > 1000, "the mod hides the game's own texts")
+  check(not evidence.names["pt-BR"], "the mod adds a language to the game's menu")
+  check(evidence.names["pt_BR"] ~= "missing", "no app name in the game's language")
+end)
+
 case("RANDOM_CAR", "Random Car replaces the player's vehicle once", chaos("randomConfig"))
 case("SCRAMBLE", "Scramble changes parts on the same vehicle", chaos("scramble"))
 case("UNDO", "Undo restores the previous parts", function(evidence)
@@ -241,9 +255,9 @@ local function statuses()
   return list
 end
 local function placementEnded() return not ((snapshot().spawnDirector or {}).run or {}).active end
-local function placeEvent(evidence, again)
-  if #managed() > 0 and not again then return end
-  local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
+local function placeEvent(evidence, heading)
+  if #managed() > 0 and not heading then return end
+  local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = heading or "camera"})
   evidence.placement = code
   waitFor(120, placementEnded)
   evidence.placed = state.spawnDirector.lastResult
@@ -367,16 +381,31 @@ case("AI_DESTINATION", "Opponents drive to a point placed with the camera and fi
 end)
 
 case("AI_ROUTE", "A route with loop counts laps", function(evidence)
-  -- From a fresh formation: cars still parked in a queue at a finish block each other.
-  placeEvent(evidence, true)
+  -- From a fresh formation facing the route: cars parked in a queue at a finish block
+  -- each other, and cars that must turn around first end up against trees and rocks.
+  commands.setFreeCamera(0); lookAt(roadAhead({45})[1])
+  check(send("placeAIDestination") and send("confirmAIDestination", "snap"), "no point to face")
+  commands.setGameCamera(0); placeEvent(evidence, "destination")
   send("editAIRoute", "clear"); commands.setFreeCamera(0)
   for _, point in ipairs(roadAhead({15, 45})) do
     lookAt(point); check(send("addAIRoutePoint"), "point refused: " .. tostring(result().code))
   end
   commands.setGameCamera(0)
   check(send("startManagedAI", {mode = "Route", speedKph = 40, finishAction = "loop"}), "refused: " .. tostring(result().code))
+  -- Where each car is every 10 s: tells a blocked car from one that never got its route.
+  evidence.trace = {}
+  local nextTrace = simulated
   simulate(120, function()
     local laps = 0
+    if simulated >= nextTrace then
+      nextTrace = simulated + 10
+      local row = {}
+      for _, item in ipairs(managed()) do
+        local at = positionOf(item.vehicleId)
+        row[#row + 1] = string.format("%.0f,%.0f v%.1f p%.2f l%d", at.x, at.y, speedOf(item.vehicleId), item.progress or -1, item.laps or -1)
+      end
+      evidence.trace[#evidence.trace + 1] = table.concat(row, " | ")
+    end
     evidence.cars = {}
     for _, item in ipairs(managed()) do
       evidence.cars[#evidence.cars + 1] = {status = item.status, reason = item.reason, laps = item.laps, progress = item.progress}
@@ -490,6 +519,21 @@ end)
 
 -- BeamNG centers a teleported car on the requested point; getPosition is the
 -- reference node, which sits far from the center in long or modified vehicles.
+-- Highest minus lowest surface (terrain, rock, tree) inside a car's box, in meters.
+local function groundSpread(at, forward, size)
+  local ahead = vec3(forward.x, forward.y, 0):normalized()
+  local side = vec3(ahead.y, -ahead.x, 0)
+  local low, high = math.huge, -math.huge
+  for along = -2, 2 do
+    for across = -1, 1 do
+      local from = vec3(at.x, at.y, at.z + 6) + ahead * (along * 0.25 * (size.length or 5)) + side * (across * 0.5 * (size.width or 2))
+      local z = from.z - castRayStatic(from, vec3(0, 0, -1), 40)
+      low, high = math.min(low, z), math.max(high, z)
+    end
+  end
+  return high - low
+end
+
 case("LONG_VEHICLES", "Long vehicles reach the slot they were given", function(evidence)
   local adapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
   local placement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
@@ -501,17 +545,22 @@ case("LONG_VEHICLES", "Long vehicles reach the slot they were given", function(e
     local vehicle = core_vehicles.spawnNewVehicle(item[1], {config = "vehicles/" .. item[1] .. "/" .. item[2] .. ".pc",
       pos = base + vec3(40, 25 * index, 0.5), rot = quat(0, 0, 0, 1), autoEnterVehicle = false})
     pause(3)
-    local id, target = vehicle:getID(), base + vec3(-40, 25 * index, 0.2)
+    local id, target = vehicle:getID(), base + vec3(-40, 25 * index, 0)
+    local found, surface = adapter.raycastGround(target)
+    if found then target.z = surface.point.z + 0.2 end
     local center, forward = vec3(vehicle:getSpawnWorldOOBBCenterXYZ()), vec3(vehicle:getDirectionVector())
     local row = {model = item[1], length = (adapter.vehicleDimensions(id, 0) or {}).length,
       centerAheadOfReference = (center - vec3(vehicle:getPosition())):dot(forward)}
+    row.groundSpread = groundSpread(target, vec3(0, 1, 0), {length = row.length, width = 2.5})
     row.placed, row.reason = adapter.placeVehicle(id, {position = {x = target.x, y = target.y, z = target.z}, forward = {x = 0, y = 1, z = 0}})
     pause(1.5)
     local function flat(value) return math.sqrt((value.x - target.x) ^ 2 + (value.y - target.y) ^ 2) end
     row.referenceError, row.centerError = flat(vehicle:getPosition()), flat(vec3(vehicle:getSpawnWorldOOBBCenterXYZ()))
     local readable, position = (adapter.objectCenter or adapter.objectPosition)(id)
     row.modError = readable and flat(position)
-    if not row.modError or row.modError > placement.ARRIVAL_DISTANCE then failed[#failed + 1] = item[1] end
+    -- This part asks for a fixed point, so rough ground says nothing about the mod.
+    row.judged = row.groundSpread < 0.5
+    if row.judged and (not row.modError or row.modError > placement.ARRIVAL_DISTANCE) then failed[#failed + 1] = item[1] end
     local half = vehicle:getSpawnWorldOOBB():getHalfExtents()
     row.realLength, row.extentsType = half.y * 2, type(half)
     if not row.length or math.abs(row.length - row.realLength) > 0.5 then failed[#failed + 1] = item[1] .. " (length)" end
@@ -536,13 +585,19 @@ case("LONG_VEHICLES", "Long vehicles reach the slot they were given", function(e
       spacingMode = "automatic", safetyMargin = 1.5, headingMode = "camera", vehicleDimensions = dimensions,
       originDimensions = adapter.vehicleDimensions(lead, 0)}, adapter.raycastGround, {})
     check(plan, mode .. ": " .. tostring(reason))
-    for index, id in ipairs(followers) do adapter.placeVehicle(id, plan.placements[index]) end
+    local ground = {}
+    for index, id in ipairs(followers) do
+      local slot = plan.placements[index]
+      ground[index] = groundSpread(slot.position, slot.forward, dimensions[index])
+      adapter.placeVehicle(id, slot)
+    end
     pause(1.5)
     for index, id in ipairs(followers) do
       local wanted = plan.placements[index].position
       local x, y = getObjectByID(id):getSpawnWorldOOBBCenterXYZ()
       local miss = math.sqrt((x - wanted.x) ^ 2 + (y - wanted.y) ^ 2)
-      table.insert(evidence.formation, {mode = mode, car = index, miss = miss})
+      table.insert(evidence.formation, {mode = mode, car = index, miss = miss, groundSpread = ground[index],
+        attempt = plan.placements[index].attempt, rejected = plan.planning.rejectionSummary})
       if miss > placement.ARRIVAL_DISTANCE then failed[#failed + 1] = mode .. " car " .. index .. " pushed aside" end
     end
   end

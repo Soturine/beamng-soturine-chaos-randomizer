@@ -280,6 +280,32 @@ local function blockedAt(frame, options, index, position, occupied, placements)
   return false
 end
 
+-- True when the surface under the whole box follows the plane at its center.
+-- A rock, wall or drop under one end makes the game push the car out of its place.
+local UNEVEN_GROUND = 0.8 -- metres off that plane; kerbs and hills stay below it
+local SAMPLE_SPACING = 2.5
+local function evenFootprint(ground, forward, dimensions, height, raycastGround)
+  local normal, center = ground.normal, ground.point
+  local halfLength, halfWidth = dimensions.length * 0.5, dimensions.width * 0.5
+  local rows = math.max(1, math.ceil(halfLength / SAMPLE_SPACING))
+  for row = -rows, rows do
+    for side = -1, 1 do
+      if row ~= 0 or side ~= 0 then
+        local along, across = halfLength * row / rows, halfWidth * side
+        local dx = forward.x * along + forward.y * across
+        local dy = forward.y * along - forward.x * across
+        local found, hit = raycastGround({x = center.x + dx, y = center.y + dy, z = height})
+        local z = found and type(hit) == "table" and type(hit.point) == "table" and tonumber(hit.point.z)
+        local expected = center.z - (normal.x * dx + normal.y * dy) / normal.z
+        if not util.isFinite(z) or math.abs(z - expected) > UNEVEN_GROUND then return false end
+      end
+    end
+  end
+  return true
+end
+
+-- Returns the candidate, or nil with the reason, the rejected position and, when
+-- only the ground under the box is uneven, the candidate as a last resort.
 local function candidateAt(frame, options, index, lateral, longitudinal, customPoint,
     raycastGround, occupied, placements)
   local raw = customPoint or {
@@ -314,10 +340,14 @@ local function candidateAt(frame, options, index, lateral, longitudinal, customP
   end
   local forward, headingReason = headingVector(frame, options, position)
   if not forward then return nil, headingReason, position end
-  return {
+  local candidate = {
     index = index, position = position, normal = ground.normal, forward = forward,
     dimensions = util.deepCopy(options.vehicleDimensions[index] or {width = 2, length = 4.8}),
-  }, nil, position
+  }
+  if not evenFootprint(ground, forward, candidate.dimensions, raw.z, raycastGround) then
+    return nil, "uneven_ground", position, candidate
+  end
+  return candidate, nil, position
 end
 
 local function plan(frame, options, raycastGround, occupied)
@@ -391,64 +421,29 @@ local function plan(frame, options, raycastGround, occupied)
     if options.mode == "Custom" and (not customPoint or not util.isFinite(customPoint.x)
       or not util.isFinite(customPoint.y) or not util.isFinite(customPoint.z))
     then return nil, "custom_point_invalid", planning end
-    local selected, lastReason
+    local selected, lastReason, uneven
     local attempts = options.mode == "Custom" and 1 or options.maxPlacementAttemptsPerSlot
     for attempt = 1, attempts do
       local fallbackLateral, fallbackLongitudinal = fallbackOffset(attempt, options)
       local lateral = idealLateral + fallbackLateral
       local longitudinal = idealLongitudinal + fallbackLongitudinal
-      local raw = customPoint or {
-          x = frame.position.x + frame.right.x * lateral + frame.forward.x * longitudinal,
-          y = frame.position.y + frame.right.y * lateral + frame.forward.y * longitudinal,
-          z = frame.position.z,
-        }
-      local distance = math.sqrt(lateral * lateral + longitudinal * longitudinal)
-      local reason, position, ground
-      if distance > options.maxPlacementDistance then
-        reason = "outside_supported_area"
-      else
-        local okGround, groundOrReason = raycastGround(raw)
-        if not okGround or type(groundOrReason) ~= "table"
-          or type(groundOrReason.point) ~= "table" or type(groundOrReason.normal) ~= "table"
-          or not util.isFinite(tonumber(groundOrReason.point.x))
-          or not util.isFinite(tonumber(groundOrReason.point.y))
-          or not util.isFinite(tonumber(groundOrReason.point.z))
-          or not util.isFinite(tonumber(groundOrReason.normal.z))
-        then
-          reason = type(groundOrReason) == "string" and groundOrReason or "ground_not_found"
-        else
-          ground = groundOrReason
-          if math.abs(ground.point.z - frame.position.z) > 250 then
-            reason = "outside_supported_area"
-          elseif ground.normal.z < math.cos(math.rad(options.maxSlopeDegrees)) then
-            reason = "slope_too_high"
-          else
-            position = {x = ground.point.x, y = ground.point.y,
-              z = ground.point.z + options.groundOffset}
-            if blockedAt(frame, options, index, position, occupied, placements) then
-              reason = "position_blocked"
-            end
-          end
-        end
-      end
-      if reason then
-        lastReason = reason
-        noteRejected(planning, options, index, attempt, lateral, longitudinal, reason, position or raw)
-      else
-        local forward, headingReason = headingVector(frame, options, position)
-        if not forward then return nil, headingReason, planning end
+      local candidate, reason, position, lastResort = candidateAt(
+        frame, options, index, lateral, longitudinal, customPoint, raycastGround, occupied, placements)
+      local usable = candidate or lastResort
+      if usable then usable.attempt, usable.fallbackDepth = attempt, attempt - 1 end
+      if candidate then
         planning.totalAttempts = planning.totalAttempts + 1
-        planning.selectedCandidates = planning.selectedCandidates + 1
-        planning.fallbackDepth = math.max(planning.fallbackDepth, attempt - 1)
-        if attempt > 1 then planning.individualFallbackCount = planning.individualFallbackCount + 1 end
-        selected = {
-          index = index, position = position, normal = ground.normal,
-          forward = forward, attempt = attempt, fallbackDepth = attempt - 1,
-          dimensions = util.deepCopy(options.vehicleDimensions[index]
-            or {width = 2, length = 4.8}),
-        }
+        selected = candidate
         break
       end
+      lastReason, uneven = reason, uneven or lastResort
+      noteRejected(planning, options, index, attempt, lateral, longitudinal, reason, position)
+    end
+    selected = selected or uneven
+    if selected then
+      planning.selectedCandidates = planning.selectedCandidates + 1
+      planning.fallbackDepth = math.max(planning.fallbackDepth, selected.fallbackDepth)
+      if selected.attempt > 1 then planning.individualFallbackCount = planning.individualFallbackCount + 1 end
     end
     if not selected then
       planning.budgetExhausted = true

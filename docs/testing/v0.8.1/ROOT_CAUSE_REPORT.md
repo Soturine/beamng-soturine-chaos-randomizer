@@ -12,6 +12,7 @@ Every number below was measured in BeamNG 0.41.0.0.
 | 5 | "Open Details for more" where there is no Details | The reason for the refusal had no translated message | Reasons are shown for positioning and for the AI start |
 | 6 | "Warnings: none" with one car not positioned | Only generation failures were counted | Positioning failures count |
 | 7 | Not visible; found in the saved race | Moving a car set a status that the save format refuses, so saves failed while cars were moving. The last save of the session worked | The status is no longer changed |
+| 8 | Not reported; found while adding languages | The mod shipped `locales/translations/en-US/main.translation.json`, the path of a game file. A headless run read 2 texts from it instead of the game's thousands. The folders `pt-BR` and `es-ES` are not names the game uses, so it listed them as languages and never read them | The files have their own name and use the game's folders |
 
 ## Position All in detail
 
@@ -34,5 +35,12 @@ The limit is 1.5 m, so a crew pickup or a bus was reported as failed even in the
 right place. In the owner's case the first slot was planned from the pickup's
 reference node, 1.8 m ahead of its center, and with too short a truck. The slot
 overlapped the pickup, and BeamNG moved the truck aside.
+
+**The ground was checked at one point.** A slot was accepted by the height and
+slope under its center. In a headless run on Small Island the ground under a
+race truck's slot varied by 8.4 m, and the game moved the truck 5.4 m aside. On even
+ground the same command missed by 1 mm. The ground under the whole box is now
+compared with the slope at its center; more than 0.8 m off means that the next
+nearby place is tried. If no even place exists, the first one is still used.
 
 The reason was not in the log either. Failed slots are now logged.
