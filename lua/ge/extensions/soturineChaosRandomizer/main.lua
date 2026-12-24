@@ -2395,7 +2395,8 @@ local function issueReplacement(active, modelKey, config, phase)
   active.replaceWriteInFlight = true
   local ok, result = adapter.replaceVehicle(
     modelKey, config, active.replaceTargetVehicleId,
-    phase == "spawn" and active.lineupStagingPlacement or nil
+    phase == "spawn" and active.lineupStagingPlacement or nil,
+    active.backgroundTarget == true
   )
   active.replaceWriteInFlight = false
   if not ok then return false, result end

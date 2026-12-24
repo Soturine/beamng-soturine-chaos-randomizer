@@ -21,6 +21,8 @@ local function vector(value)
   return {value.x, value.y, value.z}
 end
 
+-- forward/right are the level heading used by formations; direction keeps the
+-- pitch, so a pick ray goes where the player is looking.
 local function cameraFrame()
   if type(core_camera) ~= "table" or type(core_camera.getPosition) ~= "function" or type(core_camera.getForward) ~= "function" then
     return false, "camera_unavailable"
@@ -28,10 +30,11 @@ local function cameraFrame()
   local ok, position, forward = pcall(function() return core_camera.getPosition(), core_camera.getForward() end)
   position, forward = ok and xyz(position) or nil, ok and xyz(forward) or nil
   if not position or not forward then return false, "camera_frame_invalid" end
+  local direction = {x = forward.x, y = forward.y, z = forward.z}
   local length = math.sqrt(forward.x * forward.x + forward.y * forward.y)
   if length < 1e-6 then return false, "camera_heading_invalid" end
   forward.x, forward.y, forward.z = forward.x / length, forward.y / length, 0
-  return true, {position = position, forward = forward, right = {x = -forward.y, y = forward.x, z = 0}}
+  return true, {position = position, forward = forward, right = {x = forward.y, y = -forward.x, z = 0}, direction = direction}
 end
 
 local function playerForward()
@@ -123,7 +126,8 @@ local function spawnVehicle(modelKey, config, placement)
     local ok, value = pcall(quatFromDir, vector(direction), vector(placement.normal or {x = 0, y = 0, z = 1}))
     if ok then rotation = value end
   end
-  local options = {config = util.deepCopy(config), pos = vector(placement.position)}
+  -- Managed vehicles only: the player keeps their current vehicle.
+  local options = {config = util.deepCopy(config), pos = vector(placement.position), autoEnterVehicle = false}
   if rotation then options.rot = rotation end
   local ok, vehicle = pcall(core_vehicles.spawnNewVehicle, modelKey, options)
   spawnOutcome.finish(transaction, {

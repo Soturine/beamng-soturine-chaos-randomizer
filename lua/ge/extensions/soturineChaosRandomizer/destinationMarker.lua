@@ -15,7 +15,8 @@ local function placeFromCamera(state, maximumDistance)
   local ok, frame = spawnAdapter.cameraFrame()
   if not ok then return false, frame end
   local distance = tonumber(maximumDistance) or 2000
-  local target = {x = frame.position.x + frame.forward.x * distance, y = frame.position.y + frame.forward.y * distance, z = frame.position.z + frame.forward.z * distance}
+  local look = frame.direction
+  local target = {x = frame.position.x + look.x * distance, y = frame.position.y + look.y * distance, z = frame.position.z + look.z * distance}
   if type(Engine) ~= "table" or type(Engine.castRay) ~= "function" or type(vec3) ~= "function" then return false, "destination_raycast_unavailable" end
   local worked, hit = pcall(Engine.castRay, vec3(frame.position.x, frame.position.y, frame.position.z), vec3(target.x, target.y, target.z), true, false)
   local point = worked and hit and spawnAdapter.xyz(hit.pt) or nil

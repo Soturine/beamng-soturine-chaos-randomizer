@@ -430,4 +430,73 @@ tests.v073_beamng_0394_fixture_covers_identity_failures_and_managed_ai = functio
   truthy(fixture:find('"engine_renderer_known_issue"', 1, true))
 end
 
+-- BeamNG 0.40+ (core/vehicle/manager.lua): after any spawn or respawn the
+-- engine seats player 0 unless the vehicle carries autoEnterVehicle "false",
+-- and clears the field afterwards.
+local function engineSeating(world)
+  local vehicles, seated = {}, {}
+  local function vehicle(id)
+    local fields = {}
+    local object = {fields = fields}
+    function object:getID() return id end
+    function object:getJBeamFilename() return "race_target" end
+    function object:setDynDataFieldbyName(name, _, value) fields[name] = value end
+    function object:respawned()
+      if fields.autoEnterVehicle ~= "false" then seated[#seated + 1] = id; world.playerId = id end
+      fields.autoEnterVehicle = ""
+    end
+    vehicles[id] = object
+    return object
+  end
+  return vehicle, vehicles, seated
+end
+
+tests.v080_background_spawn_and_respawn_never_seat_the_player = function()
+  local saved = {be = be, core_vehicles = core_vehicles, core_vehicle_manager = core_vehicle_manager,
+    core_vehicle_partmgmt = core_vehicle_partmgmt, getObjectByID = getObjectByID}
+  local world = {playerId = 1}
+  local vehicle, vehicles, seated = engineSeating(world)
+  vehicle(1)
+  local config = {partConfigFilename = "/vehicles/race_target/base.pc",
+    partsTree = {chosenPartName = "root", children = {}}, vars = {}, paints = {}}
+  be = {getPlayerVehicleID = function(_, player) return player == 0 and world.playerId or -1 end}
+  getObjectByID = function(id) return vehicles[id] end
+  core_vehicle_manager = {getVehicleData = function(id) return vehicles[id] and {config = config, vdata = {variables = {}}} end}
+  core_vehicles = {
+    spawnNewVehicle = function(_, options)
+      local object = vehicle(42)
+      object:setDynDataFieldbyName("autoEnterVehicle", 0, tostring(options.autoEnterVehicle ~= false))
+      object:respawned()
+      return object
+    end,
+    replaceVehicle = function() error("a new Race candidate must be spawned") end,
+  }
+  core_vehicle_partmgmt = {
+    setPartsTreeConfig = function() end, setConfigVars = function() end, setConfigPaints = function() end,
+    setConfigOfVehicle = function(object, _, respawn) if respawn then object:respawned() end end,
+  }
+  local ok, failure = pcall(function()
+    local spawned, result = adapter.replaceVehicle("race_target", "base", nil, {
+      position = {x = 1, y = 2, z = 3}, forward = {x = 0, y = 1, z = 0}}, true)
+    truthy(spawned); equal(result.vehicleId, 42)
+    equal(#seated, 0, "background spawn"); equal(world.playerId, 1)
+    truthy(adapter.applyPartsTree({chosenPartName = "root", children = {}}, 42, true))
+    equal(#seated, 0, "background parts respawn")
+    truthy(adapter.applyTuning({boost = 1}, 42, true))
+    equal(#seated, 0, "background tuning respawn"); equal(world.playerId, 1)
+
+    local direct, vehicleId = spawnApiAdapter.spawnVehicle("race_target", {}, {position = {x = 0, y = 0, z = 0}})
+    truthy(direct); equal(vehicleId, 42)
+    equal(#seated, 0, "managed placement spawn")
+
+    -- The player's own replacement keeps the engine default and is entered.
+    truthy(adapter.replaceVehicle("race_target", "base", nil))
+    equal(#seated, 1); equal(world.playerId, 42)
+  end)
+  for name in pairs({be = 1, core_vehicles = 1, core_vehicle_manager = 1, core_vehicle_partmgmt = 1, getObjectByID = 1}) do
+    _G[name] = saved[name]
+  end
+  if not ok then error(failure, 0) end
+end
+
 return tests

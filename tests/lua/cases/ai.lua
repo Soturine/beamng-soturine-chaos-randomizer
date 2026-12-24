@@ -10,6 +10,7 @@ local p1 = S.p1
 local pipelineHarness = S.pipelineHarness
 local raceManager = S.raceManager
 local routePlanner = S.routePlanner
+local spawnApiAdapter = S.spawnApiAdapter
 local truthy = S.truthy
 local withWorld040 = S.withWorld040
 
@@ -300,6 +301,27 @@ tests.v040_recorded_route_lifecycle_accepts_only_its_own_reply = function()
   walking.onFoot = true
   truthy(not walking.main.setAIRecording(true))
   equal(walking.main.requestState().lastResult.code, "player_on_foot")
+end
+
+tests.v080_destination_is_placed_where_the_camera_looks = function()
+  local saved = {core_camera = core_camera, Engine = Engine, vec3 = vec3}
+  vec3 = function(x, y, z) return {x = x, y = y, z = z} end
+  core_camera = {
+    getPosition = function() return {x = 0, y = 0, z = 10} end,
+    getForward = function() return {x = 0, y = 0.8, z = -0.6} end,
+  }
+  -- Flat ground at z = 0: a level ray never reaches it.
+  Engine = {castRay = function(from, to)
+    if to.z >= 0 then return nil end
+    local t = from.z / (from.z - to.z)
+    return {pt = {x = from.x + (to.x - from.x) * t, y = from.y + (to.y - from.y) * t, z = 0}}
+  end}
+  local state = destinationMarker.create()
+  local ok, point = destinationMarker.placeFromCamera(state, 2000)
+  local _, frame = spawnApiAdapter.cameraFrame()
+  core_camera, Engine, vec3 = saved.core_camera, saved.Engine, saved.vec3
+  truthy(ok, tostring(point)); near(point.y, 13.333, 0.01); near(point.z, 0, 1e-6)
+  equal(frame.forward.z, 0); equal(frame.right.x, 1)
 end
 
 return tests

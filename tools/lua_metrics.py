@@ -45,6 +45,7 @@ def find_beamng_console() -> Path | None:
     return next((path for path in candidates if path and path.is_file()), None)
 
 
+SELECTION_VARIABLES = ("SCR_TEST_FILTER", "SCR_TEST_SUITES")
 STAGED_DIRECTORIES = ("lua", "tests/lua", "tests/fixtures", "ui")
 
 
@@ -72,8 +73,12 @@ def run_lua_file(root: Path, script: str) -> tuple[int, str]:
             shutil.copytree(root / directory, stage / directory)
         bootstrap = stage / "bootstrap.lua"
         virtual_root = "/" + stage.name
+        # The game console does not expose environment variables to Lua.
+        selection = "".join(
+            f"{name} = {json.dumps(os.environ[name])}\n" for name in SELECTION_VARIABLES if os.environ.get(name)
+        )
         bootstrap.write_text(
-            "SCR_TEST_ROOT = " + json.dumps(virtual_root) + "\n"
+            "SCR_TEST_ROOT = " + json.dumps(virtual_root) + "\n" + selection
             + "dofile(" + json.dumps(f"{virtual_root}/tests/lua/{script}") + ")\n",
             encoding="utf-8",
             newline="\n",

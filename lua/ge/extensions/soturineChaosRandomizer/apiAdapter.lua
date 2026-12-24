@@ -559,7 +559,17 @@ local function detectKnownConflicts()
   return result
 end
 
-local function replaceVehicle(modelKey, config, targetVehicleId, spawnPlacement)
+-- After every spawn or respawn the engine seats player 0 in the vehicle unless
+-- it carries autoEnterVehicle "false", and then clears the field. Background
+-- vehicles must opt out before each one. Returns false when the opt-out could
+-- not be set; the Race focus guard then remains the only protection.
+local function keepPlayersSeated(vehicle)
+  local ok = pcall(function() vehicle:setDynDataFieldbyName("autoEnterVehicle", 0, "false") end)
+  return ok
+end
+
+-- background: a vehicle the player must not be moved into (Race opponents).
+local function replaceVehicle(modelKey, config, targetVehicleId, spawnPlacement, background)
   local canReplace = type(core_vehicles) == "table" and type(core_vehicles.replaceVehicle) == "function"
   local canSpawn = type(core_vehicles) == "table" and type(core_vehicles.spawnNewVehicle) == "function"
   if not canReplace and not canSpawn then
@@ -589,8 +599,9 @@ local function replaceVehicle(modelKey, config, targetVehicleId, spawnPlacement)
   end
   local operationName = targetVehicle == nil and canSpawn and "core_vehicles.spawnNewVehicle" or "core_vehicles.replaceVehicle"
   local ok, result = callContract(operationName, "vehicle_replace_rejected", "object_required", function()
+    local options = {config = util.deepCopy(config)}
+    if background == true then options.autoEnterVehicle = false end
     if targetVehicle == nil and canSpawn then
-      local options = {config = util.deepCopy(config)}
       if type(spawnPlacement) == "table" and type(spawnPlacement.position) == "table"
         and type(vec3) == "function"
       then
@@ -610,7 +621,7 @@ local function replaceVehicle(modelKey, config, targetVehicleId, spawnPlacement)
       end
       return core_vehicles.spawnNewVehicle(modelKey, options)
     end
-    return core_vehicles.replaceVehicle(modelKey, {config = util.deepCopy(config)}, targetVehicle)
+    return core_vehicles.replaceVehicle(modelKey, options, targetVehicle)
   end)
   if not ok then
     local rejectedResult = nil
@@ -689,6 +700,7 @@ local function applyPartsTree(tree, expectedVehicleId, allowBackgroundTarget)
     or "core_vehicle_partmgmt.setPartsTreeConfig"
   local ok, result = callContract(operationName, "parts_apply_rejected", "nil_then_event", function()
     if targetVehicle then
+      if allowBackgroundTarget == true then keepPlayersSeated(targetVehicle) end
       return core_vehicle_partmgmt.setConfigOfVehicle(
         targetVehicle, {partsTree = util.deepCopy(tree)}, true
       )
@@ -713,6 +725,7 @@ local function applyTuning(values, expectedVehicleId, allowBackgroundTarget)
     or "core_vehicle_partmgmt.setConfigVars"
   local ok, result = callContract(operationName, "tuning_apply_rejected", "nil_then_event", function()
     if targetVehicle then
+      if allowBackgroundTarget == true then keepPlayersSeated(targetVehicle) end
       return core_vehicle_partmgmt.setConfigOfVehicle(
         targetVehicle, {vars = util.deepCopy(values or {})}, true
       )
