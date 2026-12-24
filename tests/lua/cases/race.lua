@@ -758,6 +758,48 @@ tests.v081_cars_are_named_after_the_vehicle_until_the_player_renames_them = func
   equal(preview.slots[3].label, "2 - Hirochi Sunburst")
 end
 
+-- spawn.safeTeleport (0.41) looks for a free place among the other cars. It knows where
+-- a car went in this same frame only if that car was teleported with a reset; without
+-- one it sees the old place. Seen live: 138,577 of damage before the start.
+tests.v081_cars_placed_again_nearby_never_land_on_each_other = function()
+  local spawnAdapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
+  local racePlacement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
+  local registry = managedVehicleRegistry.create(8)
+  local real, known = {[201] = 0, [202] = 4, [203] = 8}, {[201] = 0, [202] = 4, [203] = 8}
+  local previousSpawn = rawget(_G, "spawn")
+  _G.spawn = {safeTeleport = function(vehicle, position, _, _, _, _, _, reset)
+    local x, free = position.x or position[1], false
+    while not free do
+      free = true
+      for id, other in pairs(known) do
+        if id ~= vehicle.id and math.abs(other - x) < 3 then x, free = other + 3, false end
+      end
+    end
+    real[vehicle.id] = x
+    if reset then known[vehicle.id] = x end
+  end}
+  local run = {competitors = {}, placements = {}, requested = 3}
+  for index = 1, 3 do
+    local entry = assert(managedVehicleRegistry.register(registry, 200 + index, {
+      competitorId = "c" .. index, targetConfirmed = true, validated = true}))
+    managedVehicleRegistry.markReady(registry, entry.handle, entry.targetGeneration,
+      {busy = false, targetConfirmed = true, validated = true})
+    run.competitors[index] = {index = index, id = "c" .. index, managedHandle = entry.handle, currentVehicleId = 200 + index}
+    -- Two metres ahead of where the row is now: each slot is under another car.
+    run.placements[index] = {position = {x = index * 4 - 2, y = 0, z = 0}, forward = {x = 0, y = 1, z = 0}}
+  end
+  local ok, failure = pcall(S.withWorld040, {players = {0}, drivers = {[0] = 10},
+    getObjectByID = function(id) return real[id] and {id = id} or nil end}, function()
+    racePlacement.dispatch(run, {registry = registry, now = 0, timeout = 5,
+      authorize = function(competitor) return registry.entries[competitor.managedHandle] end,
+      place = spawnAdapter.placeAgain})
+  end)
+  _G.spawn = previousSpawn
+  truthy(ok, failure)
+  equal(#run.pendingBatch, 3); equal(run.failed, 0)
+  for index = 1, 3 do near(real[200 + index], index * 4 - 2, 1e-9) end
+end
+
 -- Owner finding in 0.8.0: BeamNG centers the car on the slot. Measured in 0.41,
 -- the reference node is 1.8 m from the center in a crew pickup, 4.8 m in a bus.
 tests.v081_long_vehicles_are_planned_and_checked_by_their_center = function()
@@ -818,7 +860,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
     placements[index] = {position = {x = index * 10, y = 0, z = 0}, forward = {x = 0, y = 1, z = 0}}
   end
   local world, placeCalls, jitter = {}, {}, 0
-  local stuck = {[202] = 1} -- slot 2 ignores its first teleport
+  local stuck = {[202] = 2} -- slot 2 ignores its first two teleports
   local deps = {
     registry = registry, now = 0, timeout = 5,
     authorize = function(competitor) return registry.entries[competitor.managedHandle] end,
@@ -838,7 +880,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
   }
   local run = {competitors = competitors, placements = placements, requested = 3}
   racePlacement.dispatch(run, deps)
-  equal(#placeCalls, 3, "one click teleports every slot in the same step")
+  equal(#placeCalls, 6, "one click teleports every slot in the same step, then again once all have left")
   equal(#run.pendingBatch, 3)
   for scan = 1, 3 do
     jitter = scan * 0.01; deps.now = scan * 0.1
@@ -849,7 +891,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
   equal(competitors[2].placementState, "placing")
   deps.now = 6
   racePlacement.poll(run, deps)
-  equal(#placeCalls, 4); equal(placeCalls[4], 202, "only the failed slot is retried")
+  equal(#placeCalls, 7); equal(placeCalls[7], 202, "only the failed slot is retried")
   for scan = 1, 2 do deps.now = 6 + scan * 0.1; racePlacement.poll(run, deps) end
   truthy(racePlacement.finished(run))
   equal(run.failed, 0); equal(#run.spawned, 3)

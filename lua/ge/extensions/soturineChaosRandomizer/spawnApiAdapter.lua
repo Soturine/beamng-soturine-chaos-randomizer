@@ -150,7 +150,7 @@ local function humanAboardReason(vehicleId)
   return nil
 end
 
-local function placeVehicle(vehicleId, placement)
+local function placeVehicle(vehicleId, placement, reset)
   if type(getObjectByID) ~= "function" or type(spawn) ~= "table"
     or type(spawn.safeTeleport) ~= "function" or type(placement) ~= "table"
     or type(placement.position) ~= "table"
@@ -169,10 +169,14 @@ local function placeVehicle(vehicleId, placement)
   end
   local worked = pcall(
     spawn.safeTeleport, vehicle, vector(placement.position), rotation,
-    nil, nil, nil, true, false
+    nil, nil, nil, true, reset == true
   )
   return worked, worked and "vehicle_placement_requested" or "vehicle_placement_failed"
 end
+
+-- For a car that was already in use. The reset repairs it, and it is also what makes
+-- BeamNG remember the new place when the next car is placed in the same frame.
+local function placeAgain(vehicleId, placement) return placeVehicle(vehicleId, placement, true) end
 
 local function objectPosition(vehicleId)
   if type(getObjectByID) ~= "function" then return false, "vehicle_lookup_unavailable" end
@@ -354,6 +358,7 @@ M.roadForward = roadForward
 M.raycastGround = raycastGround
 M.spawnVehicle = spawnVehicle
 M.placeVehicle = placeVehicle
+M.placeAgain = placeAgain
 M.objectPosition = objectPosition
 M.objectCenter = objectCenter
 M.objectCenterFrame = objectCenterFrame

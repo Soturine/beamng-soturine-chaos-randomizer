@@ -45,6 +45,28 @@ nearby place is tried. If no even place exists, the first one is still used.
 
 The reason was not in the log either. Failed slots are now logged.
 
+## Cars crushed by being positioned again
+
+**Seen in** headless runs of a destination and a route: every opponent had a valid
+route, its engine on and its AI running, and none moved. Reading the cars from the
+inside showed 138,577 and 37,053 of damage *before* the AI started. The same cars had
+none after being generated, and none when they were positioned from far away.
+
+**Cause.** Position All moves every car in the same frame through
+`spawn.safeTeleport`, which looks for a free place among the other cars. BeamNG
+remembers where a car went in that frame only when the car is also reset. The mod
+asked for no reset, so the game still saw each neighbour in its old place. When a new
+place was under a neighbour's old one, the car was put beside it, and the neighbour
+then landed there. The mod's second attempt moved the cars apart, already damaged.
+
+This also explains part of "Cars that wait" in the v0.8.0 results, which blamed the
+way BeamNG avoids other cars. A car still waits behind one parked on its road.
+
+**Fix.** Cars that were already in use are positioned with a reset, which also repairs
+them. After every car has left its old place, each one is positioned once more in the
+same frame, so it gets the exact place. The test copies how the game tracks the cars
+and fails without the reset.
+
 ## The garage was empty after a restart
 
 **Seen in** a headless run that started with the garage of an earlier run: six
