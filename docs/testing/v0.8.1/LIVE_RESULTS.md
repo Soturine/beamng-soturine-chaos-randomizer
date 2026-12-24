@@ -28,7 +28,7 @@ screenshot.
 
 | # | Level | Case | Expected | Status |
 | ---: | --- | --- | --- | --- |
-| 1 | P0 | Boot 0.41, add the app from UI Apps | The app appears, the four tabs work, the console shows no Lua error | Pending owner validation |
+| 1 | P0 | Boot 0.41, open the Mod Manager, add the app from UI Apps | The Mod Manager shows the fox and a description; the app appears, the four tabs work, the console shows no Lua error | Pending owner validation |
 | 2 | P0 | Sit in a car. Events → 3 opponents → Generate | 3 cars appear; you stay in your car and the camera does not jump | Pending owner validation |
 | 3 | P0 | Formation → Show preview, drive and turn; Hide | Markers follow and turn with the car, then vanish; the app stays clickable | Pending owner validation |
 | 4 | P0 | Position All, one click | The 3 cars line up in one go | Pending owner validation |

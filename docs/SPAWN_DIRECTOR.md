@@ -31,7 +31,9 @@ Before spawn, the director:
 3. rejects excessive slope or vertical displacement;
 4. enforces supported-distance bounds and ground offset;
 5. checks spacing against all enumerated world vehicles and planned vehicles;
-6. draws temporary debug markers when that capability exists.
+6. samples the ground under the whole vehicle box and tries the next place when
+   it leaves the plane at the center by more than 0.8 m (`uneven_ground`);
+7. draws temporary debug markers when that capability exists.
 
 Failure codes include `ground_not_found`, `slope_too_high`,
 `position_blocked`, `outside_supported_area`, and capability-specific heading

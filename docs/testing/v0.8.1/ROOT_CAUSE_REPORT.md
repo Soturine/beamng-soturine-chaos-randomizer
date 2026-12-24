@@ -12,7 +12,7 @@ Every number below was measured in BeamNG 0.41.0.0.
 | 5 | "Open Details for more" where there is no Details | The reason for the refusal had no translated message | Reasons are shown for positioning and for the AI start |
 | 6 | "Warnings: none" with one car not positioned | Only generation failures were counted | Positioning failures count |
 | 7 | Not visible; found in the saved race | Moving a car set a status that the save format refuses, so saves failed while cars were moving. The last save of the session worked | The status is no longer changed |
-| 8 | Not reported; found while adding languages | The mod shipped `locales/translations/en-US/main.translation.json`, the path of a game file. A headless run read 2 texts from it instead of the game's thousands. The folders `pt-BR` and `es-ES` are not names the game uses, so it listed them as languages and never read them | The files have their own name and use the game's folders |
+| 8 | Not reported; found while adding languages | The mod shipped `locales/translations/en-US/main.translation.json`, the path of a game file. A headless run read 2 texts from it instead of the game's 14,802. The folders `pt-BR` and `es-ES` are not names the game uses, so it listed them as languages and never read them | The files have their own name and use the game's folders |
 
 ## Position All in detail
 

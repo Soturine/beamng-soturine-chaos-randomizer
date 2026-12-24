@@ -124,7 +124,9 @@ implementation:
   `/mod_info/<id>/info.json`; the file is added by BeamNG's repository process.
   A locally distributed ZIP without that repository metadata can legitimately
   show “Description unavailable” in Mod Manager. Alpha.2 will not fabricate
-  resource IDs, user IDs, repository tags, or ownership provenance.
+  resource IDs, user IDs, repository tags, or ownership provenance. Since
+  v0.8.1 the ZIP has a card with only title, description, author, version and
+  picture; the game accepts it without any repository ID.
 - `core_vehicles` and available-parts/JBeam inspection expose provenance only
   when the installed game can prove it. Unknown dependency ownership remains
   `unknown`, and imports recompute compatibility against the local registry

@@ -149,6 +149,19 @@ case("LOCALES", "The game keeps its own texts and finds the name of the app", fu
   check(evidence.names["pt_BR"] ~= "missing", "no app name in the game's language")
 end)
 
+case("MOD_CARD", "The Mod Manager shows the name, description and picture of the mod", function(evidence)
+  local entry
+  for _, item in pairs(core_modmanager.getMods()) do
+    if item.modData and item.modData.title == "Soturine's Chaos Randomizer" then entry = item end
+  end
+  check(entry, "the Mod Manager has no card for the mod")
+  evidence.version, evidence.author, evidence.icon = entry.modData.version_string, entry.modData.username, entry.modInfoPath .. "icon.jpg"
+  evidence.description = core_locales.getLocale("pt_BR")[entry.modData.tag_line]
+  check(evidence.version == snapshot().extensionVersion, "the card shows another version")
+  check(FS:fileExists(evidence.icon) and entry.modData.icon == evidence.icon, "the picture is not found")
+  check(evidence.description, "the description is not translated")
+end)
+
 case("RANDOM_CAR", "Random Car replaces the player's vehicle once", chaos("randomConfig"))
 case("SCRAMBLE", "Scramble changes parts on the same vehicle", chaos("scramble"))
 case("UNDO", "Undo restores the previous parts", function(evidence)

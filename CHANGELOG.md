@@ -9,6 +9,7 @@ Fixes from the first owner session of v0.8.0.
 ### Changed
 
 - Opponents are named after their car, such as *Gavril D-Series*, in the lineup, the AI list and the world markers. The garage uses the same names. Names you type are kept.
+- The Mod Manager shows the name, a description, the author, the version and a picture of the mod, instead of the file name and "Description unavailable".
 
 ### Fixed
 
