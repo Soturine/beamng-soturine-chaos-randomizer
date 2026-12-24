@@ -185,7 +185,17 @@ local function sanitizedImport(lineup)
   return copy
 end
 
+-- See vehicleDNASchema: a lineup saved by 0.8.0 may carry signatures its file cannot match.
+local function refreshFingerprints(lineup)
+  local copy = util.deepCopy(lineup)
+  for _, competitor in ipairs(type(copy) == "table" and type(copy.competitors) == "table" and copy.competitors or {}) do
+    if type(competitor) == "table" and competitor.dna ~= nil then competitor.dna = dnaSchema.refreshFingerprints(competitor.dna) end
+  end
+  return copy
+end
+
 M.validate = validate
+M.refreshFingerprints = refreshFingerprints
 M.sanitizedImport = sanitizedImport
 M.STATUSES = STATUSES
 M.RACE_STATUSES = RACE_STATUSES

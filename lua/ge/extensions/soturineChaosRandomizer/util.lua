@@ -93,7 +93,8 @@ end
 local function deepEqual(left, right, epsilon, seen)
   if type(left) ~= type(right) then return false end
   if type(left) == "number" and epsilon then
-    return math.abs(left - right) <= epsilon
+    local difference = math.abs(left - right)
+    return difference <= epsilon or difference <= epsilon * math.max(math.abs(left), math.abs(right))
   end
   if type(left) ~= "table" then return left == right end
   seen = seen or {}
@@ -119,6 +120,8 @@ M.shallowMerge = shallowMerge
 M.roundToStep = roundToStep
 M.normalizeText = normalizeText
 M.deepEqual = deepEqual
+-- Largest relative difference left by the ten digits of a BeamNG JSON file.
+M.FILE_PRECISION = 1e-9
 
 -- Appends a value once: the same warning can come from every mutation pass.
 function M.appendUnique(list, value)

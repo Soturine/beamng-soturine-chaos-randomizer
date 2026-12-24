@@ -206,6 +206,19 @@ local function validateEntry(entry, options)
   return true, nil, {canonicalBytes = #canonical, elements = canonicalMetrics.elements}
 end
 
+-- Up to 0.8.0 the signature covered more digits than the file keeps, so a valid
+-- vehicle could no longer match it. Everything else is still validated.
+local function refreshFingerprints(entry)
+  local copy = util.deepCopy(entry)
+  if type(copy) ~= "table" or type(copy.fingerprints) ~= "table" or type(copy.generation) ~= "table" then return copy end
+  copy.fingerprints.settings = fingerprint.fingerprint(copy.generation.settings)
+  copy.fingerprints.environment = fingerprint.fingerprint(copy.environment)
+  copy.fingerprints.base = fingerprint.fingerprint(copy.base)
+  copy.fingerprints.final = fingerprint.fingerprint(copy.final)
+  copy.fingerprints.dependencies = fingerprint.fingerprint(copy.dependencies or {})
+  return copy
+end
+
 local function migrateEntry(entry)
   if type(entry) ~= "table" then return nil, "dna_entry_not_table" end
   local version = math.floor(tonumber(entry.schemaVersion) or -1)
@@ -220,5 +233,6 @@ end
 M.validateEntry = validateEntry
 M.isSupportedGenerator = supportedGenerator
 M.migrateEntry = migrateEntry
+M.refreshFingerprints = refreshFingerprints
 
 return M

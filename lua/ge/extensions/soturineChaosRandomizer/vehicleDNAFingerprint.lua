@@ -48,8 +48,11 @@ local function canonicalize(value, options)
     if kind == "number" then
       if not util.isFinite(current) then return nil, "canonical_non_finite_number", "" end
       if current == 0 then return "0" end
-      if current == math.floor(current) then return string.format("%.0f", current) end
-      return string.format("%.12g", current)
+      -- BeamNG keeps ten digits in a JSON file. Signing more than that would make a
+      -- saved vehicle look altered the next time the game starts.
+      local stored = string.format("%.10g", current)
+      if current == math.floor(current) then return string.format("%.0f", tonumber(stored)) end
+      return stored
     end
     if kind == "string" then
       if #current > maxStringLength then return nil, "canonical_string_limit", "" end

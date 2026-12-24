@@ -261,6 +261,7 @@
   "garage.empty": "No Vehicle DNA entries match this view.",
   "garage.emptySaved": "No vehicles saved yet. Save Vehicle DNA to get started.",
   "garage.emptyFiltered": "No vehicles match the current filters.",
+  "garage.loadFailed": "The saved cars could not be read. A copy of the file was kept in the same folder.",
   "garage.loading": "Loading Garage…",
   "garage.name": "Vehicle DNA name",
   "garage.defaultName": "Vehicle DNA",

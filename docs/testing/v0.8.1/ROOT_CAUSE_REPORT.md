@@ -45,6 +45,30 @@ nearby place is tried. If no even place exists, the first one is still used.
 
 The reason was not in the log either. Failed slots are now logged.
 
+## The garage was empty after a restart
+
+**Seen in** a headless run that started with the garage of an earlier run: six
+saved cars on disk, none in the mod. The owner's own garage, checked read-only,
+was not affected.
+
+**Cause.** BeamNG writes numbers to a JSON file with ten digits
+(`lua/common/jsonPrettyEncoderCustom.lua`). The mod signed each saved car with
+twelve. A car with a longer number, such as a camber of 1/3, no longer matched its
+signature when read back. The save itself looked fine, because v0.8.0 compared the
+file with a tolerance and kept the car in memory. On the next start one such car
+made the mod refuse the whole library, then the backup for the same reason. The
+next save replaced both files.
+
+The tolerance was also absolute. A number such as 333.3333333333 differs from its
+ten-digit form by more than it allowed, so that car could not be saved at all.
+
+**Fix.** The signature covers the ten digits that the file keeps, and the check
+after writing is relative to the number. The library is read car by car: a wrong
+signature is made again when everything else is valid, and one unusable car no
+longer hides the others. Whatever cannot be read in full is copied to
+`library.unreadable-<revision>.json` first. Saved lineups had the same defect and
+the same fix. The tests now store numbers the way the game does.
+
 ## Saved cars without an essential part could not be restored
 
 **Seen in** two headless runs. A Starlander with 147 changed slots was saved,
