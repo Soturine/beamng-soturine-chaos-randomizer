@@ -626,6 +626,7 @@
   "result.ai_recording_ready": "Ruta grabada lista para los rivales.",
   "result.ai_recording_too_short": "La ruta grabada es demasiado corta. Conduce un poco más y vuelve a grabar.",
   "result.ai_recording_missing": "Graba una ruta antes de elegir Ruta grabada.",
+  "garage.loadFailed": "No se pudieron leer los coches guardados. Se conservó una copia del archivo en la misma carpeta.",
   "progress.phase.idle": "Listo",
   "progress.phase.working": "Procesando",
   "progress.phase.capturing_original": "Registrando vehículo original",

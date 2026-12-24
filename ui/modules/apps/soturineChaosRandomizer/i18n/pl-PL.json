@@ -114,6 +114,7 @@
   "garage.filterAll": "Wszystkie",
   "garage.emptySaved": "Zapisz samochód, którym jedziesz, a pojawi się tutaj.",
   "garage.emptyFiltered": "Żaden samochód nie pasuje do wyszukiwania.",
+  "garage.loadFailed": "Nie udało się odczytać zapisanych samochodów. Kopia pliku została w tym samym folderze.",
   "garage.loading": "Wczytywanie garażu…",
   "garage.name": "Nazwa samochodu",
   "garage.defaultName": "DNA pojazdu",

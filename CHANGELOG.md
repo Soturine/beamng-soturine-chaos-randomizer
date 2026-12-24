@@ -30,6 +30,8 @@ Fixes from the first owner session of v0.8.0.
 
 - Position All left long vehicles out. Car sizes were never read in the real game, and slots were planned and checked by the reference node instead of the center of the car.
 - A slot was accepted by the ground at its center only, so a rock or drop under one end pushed the car metres away. The ground under the whole car is checked now, and a nearby even place is used.
+- Saved cars could disappear after restarting the game, and the next save then replaced the file. One car with a long number in its settings was enough. Those cars are read again, and a file that cannot be read in full is copied aside.
+- Some cars could not be saved at all because of the same long numbers.
 - A saved car without an essential part, such as the engine, could not be restored: the final check never decided. A restore was also thrown away when the game was still loading parts at that moment.
 - Since v0.7.3, the mod took the place of the game's own main file of English texts while it was active, and added two languages that do not exist, `pt-BR` and `es-ES`, to the list the game reads. It now has its own files in the folders of the game.
 - Single player showed a warning that multiplayer synchronization was active.

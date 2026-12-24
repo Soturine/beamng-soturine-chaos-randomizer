@@ -9,7 +9,7 @@
       </form>
       <GarageToolbar v-if="entries.length || filtered" />
       <LoadingState v-if="garage.loaded === false && garage.loadStatus !== 'failed'" :message="t('garage.loading')" />
-      <ErrorState v-else-if="garage.loadStatus === 'failed'" :message="garage.loadStatus" />
+      <ErrorState v-else-if="garage.loadStatus === 'failed'" :message="t('garage.loadFailed')" />
       <EmptyState v-else-if="!entries.length" :message="t(filtered || Number(garage.total || 0) > 0 ? 'garage.emptyFiltered' : 'garage.emptySaved')" />
       <GarageGrid v-else :entries="entries" :selected-id="garage.selectedId" :busy="core.busy"
         @select="select" @use="entry => restore(entry)" @favorite="toggleFavorite" />

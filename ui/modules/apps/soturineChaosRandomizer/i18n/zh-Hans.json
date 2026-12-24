@@ -114,6 +114,7 @@
   "garage.filterAll": "全部",
   "garage.emptySaved": "保存你正在驾驶的车，它就会出现在这里。",
   "garage.emptyFiltered": "没有符合搜索的车辆。",
+  "garage.loadFailed": "无法读取已保存的车辆。文件副本已保留在同一文件夹中。",
   "garage.loading": "正在加载车库…",
   "garage.name": "车辆名称",
   "garage.defaultName": "车辆 DNA",

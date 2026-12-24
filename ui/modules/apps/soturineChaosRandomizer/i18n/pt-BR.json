@@ -626,6 +626,7 @@
   "result.ai_recording_ready": "Rota gravada pronta para os adversários.",
   "result.ai_recording_too_short": "A rota gravada é curta demais. Dirija um pouco mais e grave de novo.",
   "result.ai_recording_missing": "Grave uma rota antes de escolher Rota gravada.",
+  "garage.loadFailed": "Não foi possível ler os carros salvos. Uma cópia do arquivo foi mantida na mesma pasta.",
   "progress.phase.idle": "Pronto",
   "progress.phase.working": "Processando",
   "progress.phase.capturing_original": "Registrando veículo original",

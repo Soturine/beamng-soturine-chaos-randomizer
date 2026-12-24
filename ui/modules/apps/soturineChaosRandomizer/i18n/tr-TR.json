@@ -114,6 +114,7 @@
   "garage.filterAll": "Tümü",
   "garage.emptySaved": "Kullandığın aracı kaydet, burada görünsün.",
   "garage.emptyFiltered": "Aramayla eşleşen araç yok.",
+  "garage.loadFailed": "Kayıtlı araçlar okunamadı. Dosyanın bir kopyası aynı klasörde saklandı.",
   "garage.loading": "Garaj yükleniyor…",
   "garage.name": "Aracın adı",
   "garage.defaultName": "Araç DNA'sı",

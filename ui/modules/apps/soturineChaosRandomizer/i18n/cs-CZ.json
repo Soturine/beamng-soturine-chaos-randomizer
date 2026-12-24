@@ -114,6 +114,7 @@
   "garage.filterAll": "Všechna",
   "garage.emptySaved": "Uložte auto, které řídíte, a objeví se tady.",
   "garage.emptyFiltered": "Hledání neodpovídá žádné auto.",
+  "garage.loadFailed": "Uložená auta se nepodařilo načíst. Kopie souboru zůstala ve stejné složce.",
   "garage.loading": "Načítání garáže…",
   "garage.name": "Název auta",
   "garage.defaultName": "DNA vozidla",

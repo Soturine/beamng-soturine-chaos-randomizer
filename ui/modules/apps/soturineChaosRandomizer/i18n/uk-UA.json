@@ -114,6 +114,7 @@
   "garage.filterAll": "Усі",
   "garage.emptySaved": "Збережіть авто, на якому їдете, і воно з'явиться тут.",
   "garage.emptyFiltered": "За цим запитом авто немає.",
+  "garage.loadFailed": "Не вдалося прочитати збережені авто. Копія файлу залишилася в тій самій папці.",
   "garage.loading": "Завантаження гаража…",
   "garage.name": "Назва авто",
   "garage.defaultName": "ДНК авто",

@@ -6,6 +6,16 @@ local M = {}
 local ADAPTER_PATH = "ge/extensions/soturineChaosRandomizer/apiAdapter"
 local MAIN_PATH = "ge/extensions/soturineChaosRandomizer/main"
 
+-- What comes back after jsonWriteFile: the game writes numbers with "%.10g"
+-- (lua/common/jsonPrettyEncoderCustom.lua, 0.41).
+function M.gameFile(value)
+  if type(value) == "number" then return tonumber(string.format("%.10g", value)) end
+  if type(value) ~= "table" then return value end
+  local result = {}
+  for key, child in pairs(value) do result[key] = M.gameFile(child) end
+  return result
+end
+
 local function vehicleObject(id)
   return {getID = function() return id end}
 end
@@ -52,6 +62,7 @@ end
 local function new(options)
   options = type(options) == "table" and options or {}
   local harness = {
+    library = options.library, backupLibrary = options.library,
     now = 0,
     simulationTime = 0,
     frameCounter = 0,
@@ -121,7 +132,11 @@ local function new(options)
   function adapter.saveSettings() return true end
   function adapter.loadDNALibrary() return true, util.deepCopy(harness.library), harness.library and "primary" or "missing" end
   function adapter.loadDNALibraryBackup() return true, util.deepCopy(harness.backupLibrary) end
-  function adapter.saveDNALibrary(value, previous) harness.backupLibrary = util.deepCopy(previous); harness.library = util.deepCopy(value); return true, {verified = true} end
+  function adapter.saveDNALibrary(value, previous)
+    harness.backupLibrary, harness.library = M.gameFile(previous), M.gameFile(value)
+    return true, {verified = true}
+  end
+  function adapter.preserveDNALibrary(value) harness.preservedLibrary = util.deepCopy(value); return true end
   function adapter.encodeJSON() return true, "{\"kind\":\"soturineVehicleDNA\"}" end
   function adapter.saveLineupLibrary() return true, {verified = true} end
   function adapter.exportDNAFile() return true, {path = "/settings/fixture/export.json"} end

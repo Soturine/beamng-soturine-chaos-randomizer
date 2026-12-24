@@ -114,6 +114,7 @@
   "garage.filterAll": "Toutes",
   "garage.emptySaved": "Enregistrez la voiture que vous conduisez pour la voir ici.",
   "garage.emptyFiltered": "Aucune voiture ne correspond à la recherche.",
+  "garage.loadFailed": "Impossible de lire les voitures enregistrées. Une copie du fichier a été gardée dans le même dossier.",
   "garage.loading": "Chargement du garage…",
   "garage.name": "Nom de la voiture",
   "garage.defaultName": "ADN du véhicule",

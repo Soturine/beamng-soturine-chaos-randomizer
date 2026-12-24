@@ -114,6 +114,7 @@
   "garage.filterAll": "Alle",
   "garage.emptySaved": "Speichere dein aktuelles Auto, damit es hier erscheint.",
   "garage.emptyFiltered": "Kein Auto passt zu dieser Suche.",
+  "garage.loadFailed": "Die gespeicherten Autos konnten nicht gelesen werden. Eine Kopie der Datei liegt im selben Ordner.",
   "garage.loading": "Garage wird geladen…",
   "garage.name": "Name des Autos",
   "garage.defaultName": "Fahrzeug-DNA",

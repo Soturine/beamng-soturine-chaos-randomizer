@@ -114,6 +114,7 @@
   "garage.filterAll": "Alla",
   "garage.emptySaved": "Spara bilen du kör så syns den här.",
   "garage.emptyFiltered": "Ingen bil matchar sökningen.",
+  "garage.loadFailed": "Det gick inte att läsa de sparade bilarna. En kopia av filen finns kvar i samma mapp.",
   "garage.loading": "Läser in garaget…",
   "garage.name": "Bilens namn",
   "garage.defaultName": "Fordons-DNA",

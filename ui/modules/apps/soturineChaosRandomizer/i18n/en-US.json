@@ -626,6 +626,7 @@
   "result.ai_recording_ready": "Recorded route ready for opponents.",
   "result.ai_recording_too_short": "The recorded route is too short. Drive a little further and record again.",
   "result.ai_recording_missing": "Record a route before choosing Recorded route.",
+  "garage.loadFailed": "The saved cars could not be read. A copy of the file was kept in the same folder.",
   "progress.phase.idle": "Ready",
   "progress.phase.working": "Working",
   "progress.phase.capturing_original": "Capturing original vehicle",

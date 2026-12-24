@@ -19,7 +19,7 @@ local function store(options)
     local written = options.write(path, util.deepCopy(value))
     if not written then return false, "write_failed" end
     local readable, readback = options.read(path)
-    if not readable or type(readback) ~= "table" or not util.deepEqual(readback, value, 1e-10) then
+    if not readable or type(readback) ~= "table" or not util.deepEqual(readback, value, util.FILE_PRECISION) then
       return false, "readback_failed"
     end
     return true

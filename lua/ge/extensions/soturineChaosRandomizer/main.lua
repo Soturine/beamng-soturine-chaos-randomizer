@@ -209,11 +209,19 @@ local function initialize()
       runtime.dna.loaded = true
       runtime.dna.loadStatus = "empty"
     elseif okLibrary then
-      local normalized, libraryError = vehicleDNAStorage.normalizeLibrary(storedLibrary, runtime.settings.dnaLibraryLimit)
+      local normalized, libraryError = vehicleDNAStorage.load(storedLibrary, runtime.settings.dnaLibraryLimit)
+      local complete = normalized ~= nil and libraryError == 0
+      -- The next save replaces this file: keep what could not be read.
+      if not complete and type(adapter.preserveDNALibrary) == "function" then
+        local kept, keepError = adapter.preserveDNALibrary(storedLibrary)
+        diagnosticsModule.write(runtime.diagnostics, "W", "dna_library_incomplete",
+          {reason = normalized and "vehicles_left_out" or libraryError, leftOut = normalized and libraryError or nil,
+            kept = kept, keepError = not kept and keepError or nil}, true)
+      end
       if normalized then
         runtime.dna.library = normalized
         runtime.dna.loaded = true
-        runtime.dna.loadStatus = source or "primary"
+        runtime.dna.loadStatus = complete and (source or "primary") or "partially_recovered"
         productionModules.userDataMigration.record(
           runtime.migrationReport, "vehicleDNA", storedLibrary.schemaVersion,
           normalized.schemaVersion, "preserved", {source = source}
@@ -221,14 +229,14 @@ local function initialize()
       else
         local backupOk, backup = false, nil
         if type(adapter.loadDNALibraryBackup) == "function" then backupOk, backup = adapter.loadDNALibraryBackup() end
-        local recovered = backupOk and vehicleDNAStorage.normalizeLibrary(backup, runtime.settings.dnaLibraryLimit) or nil
+        local recovered = backupOk and vehicleDNAStorage.load(backup, runtime.settings.dnaLibraryLimit) or nil
         if recovered then
           runtime.dna.library = recovered
           runtime.dna.loaded = true
           runtime.dna.loadStatus = "last_known_good_recovered"
           diagnosticsModule.write(runtime.diagnostics, "W", "dna_library_recovered", {primaryReason = libraryError}, true)
         else
-          runtime.dna.loadStatus = libraryError or "invalid"
+          runtime.dna.loadStatus = "failed" -- the reason is in the diagnostics record above
         end
       end
     else
