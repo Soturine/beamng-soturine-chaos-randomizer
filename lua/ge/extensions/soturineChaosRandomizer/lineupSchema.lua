@@ -41,6 +41,10 @@ local function text(value, maximum)
   return type(value) == "string" and #value > 0 and #value <= maximum
 end
 
+-- A car's DNA is replaced as a whole and never edited, so each one is checked once,
+-- not again for every other car that becomes ready.
+local checkedDNA = setmetatable({}, {__mode = "k"})
+
 local function validate(lineup, options)
   options = options or {}
   if type(lineup) ~= "table" or lineup.kind ~= "soturineChaosLineup" then return false, "lineup_format_invalid" end
@@ -90,8 +94,9 @@ local function validate(lineup, options)
       return false, "lineup_competitor_invalid"
     end
     if competitor.dna ~= nil then
-      local valid = dnaSchema.validateEntry(competitor.dna)
+      local valid = checkedDNA[competitor.dna] or dnaSchema.validateEntry(competitor.dna)
       if not valid then return false, "lineup_dna_invalid" end
+      checkedDNA[competitor.dna] = true
     end
     if competitor.compatibility ~= nil and type(competitor.compatibility) ~= "table" then return false, "lineup_compatibility_invalid" end
     if competitor.traits ~= nil and type(competitor.traits) ~= "table" then return false, "lineup_traits_invalid" end
