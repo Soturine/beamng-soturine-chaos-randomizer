@@ -2,7 +2,7 @@
   <div v-if="vehicles.length" class="scr-managed-ai">
     <article v-for="vehicle in vehicles" :key="vehicle.handle">
       <strong>{{ vehicle.name || t('race.managedVehicle') }}</strong>
-      <span>{{ t(`race.aiState.${vehicle.status || 'idle'}`) }}<template v-if="vehicle.detail"> · {{ vehicle.detail }}</template></span>
+      <span>{{ t(`race.aiState.${vehicle.status || 'idle'}`) }}<template v-if="vehicle.detail">, {{ vehicle.detail }}</template></span>
       <div v-if="vehicle.percent !== null" class="scr-progress-track" role="progressbar" :aria-label="vehicle.name || t('race.managedVehicle')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="vehicle.percent"><i :style="{ width: `${vehicle.percent}%` }"></i></div>
     </article>
   </div>

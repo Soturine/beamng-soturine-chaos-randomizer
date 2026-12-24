@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "modVersion": "0.8.1",
+  "modVersion": "0.9.0",
   "primaryBeamNGTarget": "0.41",
   "minimumBeamNGVersion": "0.39",
   "testedGameVersions": [],

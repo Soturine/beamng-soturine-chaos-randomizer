@@ -293,7 +293,29 @@ local function list(state)
   return result
 end
 
+-- For the interface: without the parts and the last state of each car, which it never
+-- shows, and with the name the car has in the lineup now.
+local PRIVATE_FIELDS = {metadata = true, lastKnownState = true}
+local function publicList(state, lineup)
+  local names = {}
+  for _, competitor in ipairs(lineup and lineup.competitors or {}) do names[competitor.id] = competitor.name end
+  local result = {}
+  for _, handle in ipairs(state.order) do
+    local entry = state.entries[handle]
+    if entry then
+      local public = {}
+      for key, value in pairs(entry) do
+        if not PRIVATE_FIELDS[key] then public[key] = util.deepCopy(value) end
+      end
+      public.name = lineup and entry.lineupId == lineup.id and names[entry.lineupCompetitorId] or entry.metadata.name
+      result[#result + 1] = public
+    end
+  end
+  return result
+end
+
 M.create = create
+M.publicList = publicList
 M.register = register
 M.rebind = rebind
 M.respawn = rebind

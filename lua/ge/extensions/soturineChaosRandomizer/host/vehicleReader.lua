@@ -419,6 +419,11 @@ local function getSlotDefinition(parentPart, slotId)
   return nil
 end
 
+-- The game decodes a part again on every read, and one car can choose among
+-- hundreds. What is read from a part is kept under the record the game holds for
+-- it; that record is replaced when its file changes.
+local readParts = setmetatable({}, {__mode = "k"})
+
 local function getCurrentSlotSnapshot(expectedVehicleId, allowBackgroundTarget)
   if type(core.jbeamIO) ~= "table" or type(core.jbeamIO.getPart) ~= "function" then
     return false, core.errorValue("unsupported_api", "The current JBeam slot API is unavailable")
@@ -435,7 +440,7 @@ local function getCurrentSlotSnapshot(expectedVehicleId, allowBackgroundTarget)
     local ioCtx = vehicleData.ioCtx
     local availableParts = core.jbeamIO.getAvailableParts(ioCtx) or {}
     local metadataByPath = {}
-    local candidateCache = {}
+    local unlisted = {}
 
     local function candidateSource(partName, partInfo, partData)
       partInfo = type(partInfo) == "table" and partInfo or {}
@@ -463,16 +468,24 @@ local function getCurrentSlotSnapshot(expectedVehicleId, allowBackgroundTarget)
       }
     end
 
-    local function metadataForCandidate(candidate)
-      if candidateCache[candidate] then return candidateCache[candidate] end
-      local candidatePart = core.jbeamIO.getPart(ioCtx, candidate) or {}
-      candidateCache[candidate] = candidateSource(candidate, availableParts[candidate], candidatePart)
-      return candidateCache[candidate]
+    -- Everything already read from one part: `metadata` and `slots`.
+    local function readPart(partName)
+      local key = availableParts[partName]
+      local cache = readParts
+      if type(key) ~= "table" then key, cache = partName, unlisted end
+      if not cache[key] then
+        local part = core.jbeamIO.getPart(ioCtx, partName)
+        cache[key] = {
+          metadata = candidateSource(partName, availableParts[partName], part),
+          slots = type(part) == "table" and {slots = part.slots, slots2 = part.slots2} or nil,
+        }
+      end
+      return cache[key]
     end
 
     local function visit(parentNode)
       if type(parentNode) ~= "table" then return end
-      local parentPart = core.jbeamIO.getPart(ioCtx, parentNode.chosenPartName)
+      local parentPart = parentNode.chosenPartName and readPart(parentNode.chosenPartName).slots
       for _, childKey in ipairs(util.sortedKeys(parentNode.children or {})) do
         local child = parentNode.children[childKey]
         if type(child) == "table" then
@@ -486,11 +499,11 @@ local function getCurrentSlotSnapshot(expectedVehicleId, allowBackgroundTarget)
           local candidateMetadata = {}
           for _, candidate in ipairs(child.suitablePartNames or {}) do
             if type(candidate) == "string" and candidate ~= "" then
-              candidateMetadata[candidate] = metadataForCandidate(candidate)
+              candidateMetadata[candidate] = readPart(candidate).metadata
             end
           end
           if child.chosenPartName and child.chosenPartName ~= "" and not candidateMetadata[child.chosenPartName] then
-            candidateMetadata[child.chosenPartName] = metadataForCandidate(child.chosenPartName)
+            candidateMetadata[child.chosenPartName] = readPart(child.chosenPartName).metadata
           end
           metadataByPath[child.path] = {
             coreSlot = definition.coreSlot == true,

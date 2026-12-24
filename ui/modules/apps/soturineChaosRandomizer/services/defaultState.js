@@ -1,5 +1,5 @@
 export const createDefaultState = () => ({
-  extensionVersion: "0.8.1",
+  extensionVersion: "0.9.0",
   busy: false,
   uiMode: "expanded",
   operationState: "loading",

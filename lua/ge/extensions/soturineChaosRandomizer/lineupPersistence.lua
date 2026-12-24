@@ -102,7 +102,10 @@ local function checkpoint(library, lineup)
   if type(library) ~= "table" or type(lineup) ~= "table" then
     return false, "lineup_persistence_contract_invalid", library
   end
-  local candidateLibrary = util.deepCopy(library)
+  -- A stored lineup never changes, so only the list is copied.
+  local candidateLibrary = {}
+  for key, value in pairs(library) do candidateLibrary[key] = value end
+  candidateLibrary.entries = util.copyArray(library.entries)
   local added, result = add(candidateLibrary, lineup)
   if not added then return false, result, library end
   return true, result, candidateLibrary

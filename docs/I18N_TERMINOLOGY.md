@@ -1,6 +1,6 @@
 # Runtime UI terminology
 
-This policy applies to normal user-facing copy in en-US, pt-BR and es-ES.
+This policy applies to normal user-facing copy in every language.
 Stable codes remain untranslated in diagnostics and protocol payloads; normal
 views resolve those codes through the locale catalog.
 

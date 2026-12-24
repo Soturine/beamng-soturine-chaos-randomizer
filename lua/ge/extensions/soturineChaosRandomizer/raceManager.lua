@@ -360,9 +360,7 @@ local function filterModels(models, rules, acceptedCompetitors)
       if item.score >= minimumScore then configs[#configs + 1] = item.config end
     end
     if #configs > 0 then
-      local copy = util.shallowMerge(group.model, {})
-      copy.configs = configs
-      result[#result + 1] = copy
+      result[#result + 1] = util.copyWith(group.model, "configs", configs)
     end
   end
   return result, {eligible = #result, bestDiversityScore = bestScore, previousWithEvidence = #old}
@@ -432,9 +430,7 @@ local function withoutRejected(models, rejected)
       if not excluded[candidateKey(config.modelKey or model.key, config.key)] then configs[#configs + 1] = config end
     end
     if #configs > 0 then
-      local copy = util.shallowMerge(model, {})
-      copy.configs = configs
-      result[#result + 1] = copy
+      result[#result + 1] = util.copyWith(model, "configs", configs)
     end
   end
   return result

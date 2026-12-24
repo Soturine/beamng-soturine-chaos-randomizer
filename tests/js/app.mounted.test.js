@@ -25,6 +25,9 @@ const choose = async (scope, value) => {
   await settle()
 }
 
+// Settings have no tab: the gear opens them and brings the last tab back.
+const gear = wrapper => wrapper.find('button[aria-label="Open settings"]')
+
 const mountShell = () => {
   const command = { calls: [], async send(name, args = []) { this.calls.push([name, args]); return { success: true } } }
   const stores = createStores(command)
@@ -41,7 +44,7 @@ describe("mounted Runtime UI", () => {
     await settle()
 
     expect(wrapper.find(".scr-app").exists()).toBe(true)
-    expect(wrapper.findAll('.scr-nav [role="tab"]')).toHaveLength(4)
+    expect(wrapper.findAll('.scr-nav [role="tab"]')).toHaveLength(3)
     expect(bridgeHarness.loaded).toEqual(["soturineChaosRandomizer"])
     expect(bridgeHarness.envelopes.filter(value => value.command === "requestState")).toHaveLength(1)
     expect(eventHarness.total).toBe(3)
@@ -89,9 +92,11 @@ describe("mounted Runtime UI", () => {
     await policy.find("summary").trigger("click")
     expect(policy.element.open).toBe(true)
 
-    await tabs()[3].trigger("click")
+    await gear(wrapper).trigger("click")
     expect(wrapper.find("#scr-settings-title").exists()).toBe(true)
     expect(wrapper.findAll(".scr-body .scr-card").length).toBeGreaterThanOrEqual(6)
+    await gear(wrapper).trigger("click")
+    expect(wrapper.find("#scr-race-title").exists()).toBe(true)
 
     await tabs()[0].trigger("click")
     stores.applyDiff("core", {
@@ -125,28 +130,28 @@ describe("mounted Runtime UI", () => {
     gameSettingsHarness.values.uiLanguage = "es-MX"
     const wrapper = mount(App, { attachTo: document.body })
     await settle()
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Ajustes")
+    const garageTab = () => wrapper.findAll('.scr-nav [role="tab"]')[1].text()
+    expect(garageTab()).toBe("Garaje")
 
-    gameSettingsHarness.values.uiLanguage = "pt-PT"
-    await nextTick()
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Configurações")
+    for (const [language, garage] of [["pt-PT", "Garagem"], ["de_DE", "Garage"], ["ru_RU", "Гараж"],
+      ["pl_PL", "Garaż"], ["zh_Hans", "车库"], ["ja_JP", "Garage"], ["pt_BR", "Garagem"]]) {
+      gameSettingsHarness.values.uiLanguage = language
+      await nextTick()
+      expect(garageTab()).toBe(garage)
+    }
 
-    gameSettingsHarness.values.uiLanguage = "de-DE"
-    await nextTick()
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Settings")
-
-    await wrapper.findAll('.scr-nav [role="tab"]')[3].trigger("click")
+    await wrapper.findAll(".scr-header button")[1].trigger("click")
     const localeSelect = wrapper.findAll(".scr-select")[0]
-    await choose(localeSelect, "es-ES")
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Ajustes")
+    await choose(localeSelect, "uk-UA")
+    expect(garageTab()).toBe("Гараж")
     expect(bridgeHarness.envelopes.some(value => value.command === "updateUIPreferences"
-      && value.arguments[0].localeMode === "manual" && value.arguments[0].manualLocale === "es-ES")).toBe(true)
+      && value.arguments[0].localeMode === "manual" && value.arguments[0].manualLocale === "uk-UA")).toBe(true)
 
-    gameSettingsHarness.values.uiLanguage = "pt-BR"
+    gameSettingsHarness.values.uiLanguage = "fr_FR"
     await nextTick()
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Ajustes")
+    expect(garageTab()).toBe("Гараж")
     await choose(localeSelect, "auto")
-    expect(wrapper.findAll('.scr-nav [role="tab"]')[3].text()).toBe("Configurações")
+    expect(wrapper.findAll('.scr-nav [role="tab"]')[2].text()).toBe("Événements")
     wrapper.unmount()
   })
 
@@ -155,7 +160,7 @@ describe("mounted Runtime UI", () => {
     await settle()
     expect(wrapper.findAll("select")).toHaveLength(0)
 
-    await wrapper.findAll('.scr-nav [role="tab"]')[3].trigger("click")
+    await gear(wrapper).trigger("click")
     await settle()
     expect(wrapper.findAll("select")).toHaveLength(0)
     expect(wrapper.findAll(".bng-smart-select-trigger").length).toBeGreaterThanOrEqual(5)
@@ -235,7 +240,7 @@ describe("mounted Runtime UI", () => {
     const { wrapper } = mountShell()
     await settle()
     expect(wrapper.find(".scr-lock-manager-controls").exists()).toBe(false)
-    const manage = wrapper.findAll(".scr-card button").find(button => button.text() === "Manage locks")
+    const manage = wrapper.findAll(".scr-card button").find(button => button.text() === "Choose")
     expect(manage).toBeTruthy()
     await manage.trigger("click")
     await settle()
@@ -257,12 +262,12 @@ describe("mounted Runtime UI", () => {
       chaos: "Random car",
       garage: "Gavril T-Series",
       race: "player + 3 opponents",
-      settings: "Open settings",
+      settings: "Open all settings",
     }
     const tabs = ["chaos", "garage", "race", "settings"]
     for (let tabIndex = 0; tabIndex < tabs.length; tabIndex += 1) {
       const tab = tabs[tabIndex]
-      await wrapper.findAll('.scr-nav [role="tab"]')[tabIndex].trigger("click")
+      await (tab === "settings" ? gear(wrapper) : wrapper.findAll('.scr-nav [role="tab"]')[tabIndex]).trigger("click")
       for (let cycle = 0; cycle < 50; cycle += 1) {
         await wrapper.find('button[aria-label="Compact mode"]').trigger("click")
         await settle()
@@ -401,7 +406,6 @@ describe("mounted Runtime UI", () => {
     const status = wrapper.find(".scr-global-status")
     expect(status.exists()).toBe(true)
     expect(status.text()).toContain("4 parts")
-    expect(status.text()).toContain("15/16 eligible items classified")
     expect(status.find(".scr-global-status-content").exists()).toBe(true)
     expect(status.find(".scr-global-status-actions").exists()).toBe(true)
     await status.findAll("button").find(button => button.text() === "Details").trigger("click")
@@ -455,7 +459,7 @@ describe("mounted Runtime UI", () => {
     expect(toggle().text()).toBe("Show preview")
     expect(toggle().attributes("disabled")).toBeUndefined()
     expect(wrapper.findAll("button").find(button => button.text() === "Place all").attributes("disabled")).toBeDefined()
-    expect(wrapper.text()).toContain("0 opponents ready to position.")
+    expect(wrapper.text()).toContain("No cars ready to place yet")
     for (let cycle = 0; cycle < 50; cycle += 1) {
       await toggle().trigger("click")
       stores.applyDiff("race", { racePreview: cycle % 2 === 0
@@ -509,7 +513,7 @@ describe("mounted Runtime UI", () => {
     expect(wrapper.text()).toContain("Preview on")
     expect(wrapper.text()).not.toContain("PREVIEW_RENDERED".toLowerCase())
     expect(wrapper.text()).toContain("10.0, 20.0, 3.0")
-    await choose(wrapper.findAll(".scr-select").find(item => item.find("span").text() === "Formation"), "LINE")
+    await wrapper.find('[role="radio"][aria-label="Line"]').trigger("click")
     expect(command.calls.at(-1)).toEqual(["previewLineupSpawn", [expect.objectContaining({ previewEnabled: true, mode: "Line" })]])
     const placeAll = wrapper.findAll("button").find(button => button.text() === "Place all")
     await placeAll.trigger("click")
@@ -551,7 +555,7 @@ describe("mounted Runtime UI", () => {
       stores.uiLayout.state.raceStep = ["formation", "setup", "behavior", "start"][cycle % 4]
       await settle()
       expect(wrapper.find(".scr-header").exists()).toBe(true)
-      expect(wrapper.findAll('.scr-nav [role="tab"]')).toHaveLength(4)
+      expect(wrapper.findAll('.scr-nav [role="tab"]')).toHaveLength(3)
       expect(wrapper.find(".scr-panel").exists()).toBe(true)
     }
     // A preview-only diff never wipes the placement/run state.
@@ -584,7 +588,7 @@ describe("mounted Runtime UI", () => {
     stores.uiLayout.state.raceStep = "formation"
     stores.race.state.spawnDirector.placement = { available: false, count: 0, reason: "no_ready_competitors" }
     await settle()
-    expect(wrapper.text()).toContain("0 opponents ready to position.")
+    expect(wrapper.text()).toContain("No cars ready to place yet")
     expect(wrapper.findAll("button").find(button => button.text() === "Place all").attributes("disabled")).toBeDefined()
     await wrapper.findAll("button").find(button => button.text() === "Fix generation").trigger("click")
     expect(stores.uiLayout.state.raceStep).toBe("setup")
@@ -670,7 +674,7 @@ describe("mounted Runtime UI", () => {
     const labels = { Follow: "Follow me", Convoy: "Convoy", Chase: "Chase", Flee: "Flee",
       Traffic: "Chaotic traffic", Roam: "Roam", Swarm: "Swarm" }
     for (const [preset, label] of Object.entries(labels)) {
-      const button = panel.findAll('[role="radio"]').find(item => item.text() === label)
+      const button = panel.findAll('[role="radio"]').find(item => item.find("strong").text() === label)
       await button.trigger("click")
       expect(button.attributes("aria-checked")).toBe("true")
       expect(stores.race.state.aiOptions.behaviorPreset).toBe(preset)
@@ -712,7 +716,7 @@ describe("mounted Runtime UI", () => {
     const text = wrapper.find(".scr-panel").text()
     expect(text).toContain("The car is not positioned yet. Use Place all.")
     expect(text).not.toContain("Open Details")
-    expect(text).toContain("1 warning(s)")
+    expect(wrapper.find(".scr-start-summary").text()).toContain("Warnings1")
     wrapper.unmount()
   })
 
@@ -733,8 +737,8 @@ describe("mounted Runtime UI", () => {
       { handle: "c", name: "Bolide", status: "released" },
     ])
     const rows = panel.findAll(".scr-managed-ai article").map(item => item.text())
-    expect(rows[0]).toBe("CovetArrived · Position 1 · 1:23.3")
-    expect(rows[1]).toBe("PessimaRunning · Lap 2")
+    expect(rows[0]).toBe("CovetArrived, Position 1, 1:23.3")
+    expect(rows[1]).toBe("PessimaRunning, Lap 2")
     expect(rows[2]).toBe("BolideA player took over")
     expect(panel.findAll('[role="progressbar"]').map(item => item.attributes("aria-valuenow"))).toEqual(["42"])
     expect(panel.text()).toContain("Pause all")
@@ -742,24 +746,39 @@ describe("mounted Runtime UI", () => {
     expect(panel.text()).not.toContain("Pause all")
     wrapper.unmount()
   })
-  it("keeps compact Events actionable before and after lineup placement", async () => {
+  it("walks the whole event in compact mode", async () => {
     const { wrapper, stores, command } = mountShell()
     stores.uiLayout.setTab("race")
-    stores.race.state.lineup = {
-      current: { generationState: "lineup_partial", summary: { ready: 3, failed: 1 } },
-    }
     stores.uiLayout.setCompact(true, false)
     await settle()
-    const compact = wrapper.find(".scr-compact-summary")
-    expect(compact.text()).toContain("3 ready · 1 failed")
-    expect(compact.text()).toContain("Position / Start")
-    await compact.find("button").trigger("click")
+    const compact = () => wrapper.find(".scr-compact")
+    const press = async text => { await compact().findAll("button").find(button => button.text() === text).trigger("click"); await settle() }
+    const step = async name => { await compact().find(`button[aria-label="${name}"]`).trigger("click"); await settle() }
+
+    await press("Generate cars")
+    expect(command.calls.at(-1)[0]).toBe("createChaosLineup")
+    stores.applyDiff("race", { lineup: { current: { generationState: "lineup_partial", summary: {
+      plannedOpponents: 4, generationReady: 3, drivable: 3, failed: 1, aiReady: 3, positioned: 0 } } } })
+    stores.race.state.spawnDirector.placement = { available: true, count: 3 }
+    stores.race.state.aiDirector.capabilities = { supportedModes: ["Traffic"], quickPresets: ["Follow", "Traffic"] }
+    await settle()
+    expect(compact().text()).toContain("3/4 generated, 1 failed")
+    await press("Next")
+    expect(stores.uiLayout.state.raceStep).toBe("formation")
+    const before = stores.race.state.placementOptions.mode
+    await step("Next")
+    expect(stores.race.state.placementOptions.mode).not.toBe(before)
+    await press("Place all")
     expect(command.calls.at(-1)[0]).toBe("startLineupSpawn")
     expect(command.calls.at(-1)[1][0]).toMatchObject({ spawnAll: true, count: 3 })
 
-    stores.race.state.spawnDirector.managed = [{ handle: "npc-1", status: "ready" }]
+    stores.race.state.lineup.current.summary.positioned = 3
     await settle()
-    await compact.find("button").trigger("click")
+    await press("Next")
+    await step("Next"); await step("Next")
+    expect(compact().text()).toContain("Chaotic traffic")
+    await press("Continue to Start")
+    await press("Start event")
     expect(command.calls.at(-1)).toEqual(["startAIQuickPreset", ["Traffic"]])
     wrapper.unmount()
   })
@@ -770,7 +789,7 @@ describe("mounted Runtime UI", () => {
     stores.uiLayout.state.raceStep = "behavior"
     await settle()
     const blocked = wrapper.find(".scr-race-blocked")
-    expect(blocked.text()).toContain("Behavior blocked")
+    expect(blocked.text()).toContain("The cars are not ready yet")
     expect(blocked.text()).toContain("Fix generation/positioning first.")
     await blocked.find("button").trigger("click")
     expect(stores.uiLayout.state.raceStep).toBe("setup")
@@ -803,7 +822,7 @@ describe("mounted Runtime UI", () => {
     })
     await settle()
     const banner = wrapper.find(".scr-global-status")
-    expect(banner.text()).toContain("49 parts · 24 tuning values · 3 paints")
+    expect(banner.text()).toContain("49 parts, 24 tuning values, 3 paints")
     expect(banner.text()).toContain("2 incompatible options were skipped.")
     wrapper.unmount()
   })
@@ -920,7 +939,7 @@ describe("mounted Runtime UI", () => {
     const names = wrapper.findAll(".scr-competitor input").map(input => input.element.value)
     expect(names).toEqual(["A", "C", "B"])
     const middle = wrapper.findAll(".scr-competitor")[1]
-    await middle.findAll("button").find(button => button.text() === "Move down").trigger("click")
+    await middle.findAll("button").find(button => button.attributes("aria-label") === "Move down").trigger("click")
     expect(command.calls.at(-1)).toEqual(["reorderLineupCompetitor", [3, 3]])
 
     stores.race.state.lineup.current.competitors[1].position = 2

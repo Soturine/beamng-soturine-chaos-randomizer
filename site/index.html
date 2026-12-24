@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soturine's Chaos Randomizer for BeamNG.drive</title>
+<meta name="description" content="A BeamNG.drive mod that randomizes your vehicle, keeps the best ones in a garage and fills the map with AI opponents.">
+<meta property="og:title" content="Soturine's Chaos Randomizer">
+<meta property="og:description" content="Press a button. Drive whatever comes out. A free mod for BeamNG.drive.">
+<meta property="og:image" content="https://soturine.github.io/beamng-soturine-chaos-randomizer/images/scrambled-car.jpg">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#cfccc6">
+<link rel="icon" href="fox.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#start"><img src="fox.png" width="48" height="48" alt=""><span>Soturine's Chaos Randomizer</span></a>
+  <nav>
+    <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer">GitHub</a>
+    <button type="button" class="lang" id="lang"><span lang="en">Português</span><span lang="pt">English</span></button>
+  </nav>
+</header>
+
+<main id="start">
+  <section class="hero">
+    <div class="pitch">
+      <h1><span lang="en">Press a button. Drive whatever comes out.</span><span lang="pt">Aperte um botão. Dirija o que sair.</span></h1>
+      <p lang="en">A free mod for BeamNG.drive that mixes the parts of your vehicle, keeps the best ones in a garage and fills the map with opponents.</p>
+      <p lang="pt">Um mod gratuito para BeamNG.drive que mistura as peças do seu veículo, guarda os melhores em uma garagem e enche o mapa de adversários.</p>
+    </div>
+
+    <div class="stage">
+      <svg id="car" viewBox="0 -20 720 340" role="img" aria-labelledby="parts"></svg>
+      <p id="parts" aria-live="polite"></p>
+      <div class="controls">
+        <button type="button" class="go" id="go"><span lang="en">Full random</span><span lang="pt">Aleatório total</span></button>
+        <label class="level"><span><span lang="en">Chaos level</span><span lang="pt">Nível de caos</span></span>
+          <input type="range" id="level" min="1" max="4" value="3"></label>
+        <form class="plate" id="plate">
+          <label for="seed"><span lang="en">Seed</span><span lang="pt">Semente</span></label>
+          <input id="seed" maxlength="8" autocomplete="off" spellcheck="false">
+        </form>
+      </div>
+      <p class="hint"><span lang="en">This drawing is a toy version. The seed on the plate always builds the same car, and the mod works the same way with the real parts of the game.</span><span lang="pt">Este desenho é uma versão de brinquedo. A semente na placa sempre monta o mesmo carro, e o mod funciona do mesmo jeito com as peças de verdade do jogo.</span></p>
+    </div>
+  </section>
+
+  <section class="get">
+    <a class="download" href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases"><span lang="en">Download the mod</span><span lang="pt">Baixar o mod</span></a>
+    <p><span lang="en">For BeamNG.drive 0.41 on PC. Experimental, free and open source.</span><span lang="pt">Para BeamNG.drive 0.41 no PC. Experimental, gratuito e de código aberto.</span></p>
+  </section>
+
+  <section class="does">
+    <figure class="app">
+      <img src="images/interface-tour.gif" width="452" height="592" loading="lazy" alt="The app: a full random in progress, the garage, and an event from choosing cars to running it">
+      <figcaption><span lang="en">The real interface with example data, recorded outside the game.</span><span lang="pt">A interface real com dados de exemplo, gravada fora do jogo.</span></figcaption>
+    </figure>
+    <div class="list">
+      <h2><span lang="en">Chaos</span><span lang="pt">Caos</span></h2>
+      <p lang="en">Get another car, scramble the one you have, or do both. The chaos level goes from small changes to complete madness. Lock the parts that must stay, and undo what went wrong.</p>
+      <p lang="pt">Troque de carro, embaralhe o que você tem ou faça os dois. O nível de caos vai de mudanças pequenas à loucura completa. Trave as peças que devem ficar e desfaça o que deu errado.</p>
+      <h2><span lang="en">Garage</span><span lang="pt">Garagem</span></h2>
+      <p lang="en">Save a car and get the same parts, tuning and paint back another day. Compare two cars, or export one for a friend.</p>
+      <p lang="pt">Salve um carro e recupere as mesmas peças, ajustes e pintura outro dia. Compare dois carros ou exporte um para um amigo.</p>
+      <h2><span lang="en">Events</span><span lang="pt">Eventos</span></h2>
+      <p lang="en">Create opponents, choose a formation and line them up with one click. They can follow you, chase, flee, drive in convoy, cause traffic, or take a route you drew or drove yourself.</p>
+      <p lang="pt">Crie adversários, escolha uma formação e alinhe todos com um clique. Eles podem seguir, perseguir, fugir, andar em comboio, causar trânsito ou fazer uma rota que você marcou ou dirigiu.</p>
+      <p class="aside"><span lang="en">The app speaks twelve languages and follows the one of the game. Nine of them still need a review by native speakers.</span><span lang="pt">O app fala doze idiomas e segue o do jogo. Nove deles ainda precisam da revisão de quem fala a língua.</span></p>
+    </div>
+  </section>
+
+  <section class="shots">
+    <figure>
+      <img src="images/scrambled-car.jpg" width="829" height="556" loading="lazy" alt="A coupe with a truck bumper, a wing, two radio antennas and wheels without tires">
+      <figcaption><span lang="en">In the game: a coupe after Full random, with a truck bumper and no tires.</span><span lang="pt">No jogo: um cupê depois do Aleatório total, com para-choque de caminhão e sem pneus.</span></figcaption>
+    </figure>
+    <figure>
+      <img src="images/formation-preview.jpg" width="603" height="658" loading="lazy" alt="A pickup without its bed and three opponents, with the planned places drawn on the ground">
+      <figcaption><span lang="en">In the game: the places of a formation, drawn on the ground before anybody moves.</span><span lang="pt">No jogo: os lugares da formação desenhados no chão antes de alguém se mover.</span></figcaption>
+    </figure>
+  </section>
+
+  <section class="install">
+    <h2><span lang="en">Install</span><span lang="pt">Como instalar</span></h2>
+    <ol>
+      <li><span lang="en">Download <code>soturine_chaos_randomizer_&lt;version&gt;.zip</code> from the newest release. Do not use the "Source code" files.</span><span lang="pt">Baixe <code>soturine_chaos_randomizer_&lt;versão&gt;.zip</code> da versão mais nova. Não use os arquivos "Source code".</span></li>
+      <li><span lang="en">Put the ZIP in the mods folder without extracting it. On Windows it is usually <code>%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods</code>.</span><span lang="pt">Coloque o ZIP na pasta de mods sem extrair. No Windows, ela costuma ser <code>%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods</code>.</span></li>
+      <li><span lang="en">Remove any older ZIP of this mod. Your settings and saved cars stay.</span><span lang="pt">Remova o ZIP antigo do mod. Suas configurações e seus carros salvos continuam lá.</span></li>
+      <li><span lang="en">Start the game, enter a map, open UI Apps and add Soturine's Chaos Randomizer.</span><span lang="pt">Abra o jogo, entre em um mapa, abra os Apps de interface e adicione o Soturine's Chaos Randomizer.</span></li>
+    </ol>
+    <p><span lang="en">A random car can come out impossible to drive. That is part of the fun, and Undo is there for it. There is no online multiplayer support, and PS5 does not support mods.</span><span lang="pt">Um carro aleatório pode sair impossível de dirigir. Faz parte da graça, e o Desfazer está lá para isso. Não há suporte a multiplayer online, e o PS5 não aceita mods.</span></p>
+  </section>
+</main>
+
+<section class="built">
+  <div>
+    <h2><span lang="en">How it is built</span><span lang="pt">Como ele é feito</span></h2>
+    <p lang="en">Lua inside the game engine, and a Vue 3 interface in the browser built into the game. The hard part is that the game answers late, or with something else.</p>
+    <p lang="pt">Lua dentro do motor do jogo e uma interface em Vue 3 no navegador embutido nele. O difícil é que o jogo responde tarde, ou com outra coisa.</p>
+  </div>
+  <dl>
+    <div><dt><span lang="en">It goes back when a change fails</span><span lang="pt">Volta atrás quando uma troca falha</span></dt>
+      <dd><span lang="en">Every step reads the result from the vehicle, has a time limit and can be rolled back to the car you had.</span><span lang="pt">Cada etapa lê o resultado no veículo, tem um tempo limite e pode voltar ao carro que você tinha.</span></dd></div>
+    <div><dt><span lang="en">It never deletes the wrong car</span><span lang="pt">Nunca apaga o carro errado</span></dt>
+      <dd><span lang="en">A vehicle is removed only if the current operation can prove that it created it.</span><span lang="pt">Um veículo só é removido se a operação atual consegue provar que o criou.</span></dd></div>
+    <div><dt><span lang="en">It is tested in the real game</span><span lang="pt">É testado no jogo de verdade</span></dt>
+      <dd><span lang="en">A tool starts the game without a window and drives the finished package through more than 20 scenarios, besides hundreds of automated tests.</span><span lang="pt">Uma ferramenta abre o jogo sem janela e passa o pacote pronto por mais de 20 cenários, além de centenas de testes automáticos.</span></dd></div>
+    <div><dt><span lang="en">It says what was not tested</span><span lang="pt">Diz o que não foi testado</span></dt>
+      <dd><span lang="en">Every release has its test record and the cause of each defect it fixes.</span><span lang="pt">Cada versão tem o registro dos testes e a causa de cada defeito corrigido.</span></dd></div>
+  </dl>
+  <p class="links">
+    <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/blob/main/docs/USER_GUIDE.md"><span lang="en">User guide</span><span lang="pt">Guia de uso (em inglês)</span></a>
+    <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/blob/main/docs/ARCHITECTURE.md"><span lang="en">Architecture</span><span lang="pt">Arquitetura (em inglês)</span></a>
+    <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/issues"><span lang="en">Report a problem</span><span lang="pt">Relatar um problema</span></a>
+  </p>
+  <p class="legal"><span lang="en">Apache License 2.0. A fan project, not made or endorsed by BeamNG GmbH.</span><span lang="pt">Licença Apache 2.0. Projeto de fã, não feito nem endossado pela BeamNG GmbH.</span></p>
+</section>
+<script src="car.js"></script>
+</body>
+</html>

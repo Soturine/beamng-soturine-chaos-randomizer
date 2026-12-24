@@ -1,5 +1,29 @@
 # Performance
 
+## Since v0.9.0
+
+Measured in the game with the same scenarios (Random Car, Scramble, Undo, Full
+Random, save and restore, a race of three) before and after. The computer was two
+to three times slower during the second run, so the gain is at least this large.
+
+| Work of the mod, whole run | Before | After |
+| --- | ---: | ---: |
+| Reading the parts a car can use | 6.0 s | 1.1 s |
+| Writing the garage and the races | 1.5 s | 0.3 s |
+
+- What is read from a part is kept under the record the game holds for it
+  (`host/vehicleReader.lua`). The game replaces that record when the file changes.
+- A DNA entry that was checked is not checked again while it does not change.
+- Files are written without indentation, which the game does about nine times
+  faster, and the previous checked file becomes the backup by being renamed.
+- The interface receives neither the parts nor the last state of each opponent.
+
+While nothing happens the mod takes 0.07 ms per frame, or 0.19 ms on the busier
+computer of the second run.
+
+What remains is mostly the game loading vehicles, one to three seconds each on
+that computer. This says nothing about frame rate while driving.
+
 ## v0.7.9 Full Random batching and instrumentation
 
 Full Random records total and per-phase duration, parts/tuning/repair reloads,

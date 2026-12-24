@@ -1,5 +1,22 @@
 # UI design
 
+## Rules since v0.9.0
+
+- Each screen has one orange button: the next thing to do. Everything else is
+  quiet.
+- Three tabs. The gear opens the settings and, pressed again, returns to the
+  last tab.
+- Events are a path of four numbered steps, the same in normal and compact mode.
+- Formations are chosen from drawings with the real number of cars. All cars
+  are one SVG path, so 16 cost the same as 3.
+- A garage card has a picture, a name and one button. Rating, notes, variants,
+  export and technical data are in its details.
+- Compact mode has its own component for every tab and step
+  (`components/compact/`), and shares its logic with the normal view through
+  `composables/`.
+- Text is centered with extra space above it, because the game's Overpass font
+  sits high in its line (`--scr-optical`).
+
 ## v0.7.9 Events and AppHost geometry
 
 The normal navigation label is Events. Its stepper is Setup, Formation,
@@ -17,8 +34,8 @@ successful marker frame. Selection controls and smart-select descendants are
 width-bounded, so a translated Participation label cannot enlarge or escape the
 measured AppHost container.
 
-The app is a native Runtime UI Vue HUD App with four destinations: **Chaos**,
-**Garage**, **Events**, and **Settings**. The backend remains available if a
+The app is a native Runtime UI Vue HUD App with the tabs **Chaos**, **Garage**
+and **Events**, and **Settings** behind the gear. The backend remains available if a
 single view fails.
 
 ## Information hierarchy
@@ -64,9 +81,9 @@ observers or timers. BeamNG's AppHost owns the outer saved frame, scalable
 metrics, alignment, and safe areas. The child app does not call a private host
 resize API, so live outer-frame behavior remains an owner validation case.
 
-Chaos compact keeps primary actions, Garage exposes one human DNA summary,
-Race shows total/opponent semantics plus preset/action, and Settings exposes a
-short summary with an explicit open-settings action.
+Chaos keeps its three actions, the level and undo. The garage steps through the
+saved cars. Events keep their four steps, each with a picker and its actions.
+Settings keep the language and a button that opens the rest.
 
 ## Accessibility and input
 

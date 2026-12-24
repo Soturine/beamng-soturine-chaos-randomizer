@@ -126,6 +126,7 @@ local function add(library, entry)
   if #current.entries >= current.limit then return nil, "dna_library_entry_limit" end
   local copy = util.deepCopy(entry)
   copy.id = uniqueId(current, copy.id)
+  if copy.id == entry.id then validated[copy] = valid end
   current.entries[#current.entries + 1] = copy
   current.revision = current.revision + 1
   local normalized, reason = normalizeLibrary(current)

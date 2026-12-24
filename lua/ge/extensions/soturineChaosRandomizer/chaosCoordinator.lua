@@ -124,9 +124,7 @@ function M.create(ctx)
         end
       end
       if #availableConfigs > 0 then
-        local copy = util.deepCopy(model)
-        copy.configs = availableConfigs
-        availableModels[#availableModels + 1] = copy
+        availableModels[#availableModels + 1] = util.copyWith(model, "configs", availableConfigs)
       end
     end
     models = availableModels
@@ -311,7 +309,7 @@ function M.create(ctx)
       sourceLabel = selected and selected.sourceLabel or "Unknown",
       modID = selected and selected.raw and (selected.raw.modID or selected.raw.modId) or nil,
     }
-    local entry, createError = vehicleDNA.create({
+    local entry, createError, written = vehicleDNA.create({
       capture = capture,
       snapshot = snapshot,
       scan = scan,
@@ -367,7 +365,8 @@ function M.create(ctx)
         generation = tonumber(entry.lineage and entry.lineage.generation) or 0,
         createdFrom = active.creativeOperation,
       })
-      local valid, reason = vehicleDNASchema.validateEntry(entry)
+      written.memo[entry] = nil -- its lineage changed, its parts did not
+      local valid, reason = vehicleDNASchema.validateEntry(entry, written)
       if not valid then return false, adapter.errorValue("dna_capture_invalid", "Creative Vehicle DNA lineage is invalid", {reason = reason}) end
     end
     runtime.dna.pending = entry

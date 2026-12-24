@@ -63,6 +63,15 @@ REQUIRED_PATHS = {
     "ui/modules/apps/soturineChaosRandomizer/i18n/en-US.json",
     "ui/modules/apps/soturineChaosRandomizer/i18n/pt-BR.json",
     "ui/modules/apps/soturineChaosRandomizer/i18n/es-ES.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/de-DE.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/fr-FR.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/pl-PL.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/ru-RU.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/uk-UA.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/cs-CZ.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/sv-SE.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/tr-TR.json",
+    "ui/modules/apps/soturineChaosRandomizer/i18n/zh-Hans.json",
     "ui/modules/apps/soturineChaosRandomizer/i18n/terminology.js",
     "ui/modules/apps/soturineChaosRandomizer/app.png",
     "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-1024.png",
@@ -76,6 +85,12 @@ REQUIRED_PATHS = {
     "locales/translations/pt_PT/soturineChaosRandomizer.translation.json",
     "locales/translations/es_ES/soturineChaosRandomizer.translation.json",
     "locales/translations/es_419/soturineChaosRandomizer.translation.json",
+    "locales/translations/de_DE/soturineChaosRandomizer.translation.json",
+    "locales/translations/fr_FR/soturineChaosRandomizer.translation.json",
+    "locales/translations/pl_PL/soturineChaosRandomizer.translation.json",
+    "locales/translations/ru_RU/soturineChaosRandomizer.translation.json",
+    "locales/translations/zh_Hans/soturineChaosRandomizer.translation.json",
+    "locales/translations/zh_Hant/soturineChaosRandomizer.translation.json",
 }
 REQUIRED_ROOTS = {"lua", "ui", "settings", "locales", "mod_info"}
 MOD_CARD_PATH = "mod_info/SOTURINECHAOSRANDOMIZER/info.json"

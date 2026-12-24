@@ -3,7 +3,6 @@
     <div class="scr-global-status-content">
       <strong>{{ statusLabel }}</strong>
       <span v-if="changeSummary">{{ changeSummary }}</span>
-      <span v-if="coverageSummary">{{ coverageSummary }}</span>
       <span v-if="Number(status.values?.skipped) > 0">{{ t('result.skippedSummary', { count: status.values.skipped }) }}</span>
     </div>
     <div class="scr-global-status-actions">
@@ -28,14 +27,6 @@ const hasDetails = computed(() => {
 })
 const statusLabel = computed(() =>
   resultLabel(status.value?.code, status.value?.severity !== "error", status.value?.values))
-const coverageSummary = computed(() => {
-  const values = status.value?.values || {}
-  const eligible = Number(values.partsEligible || 0) + Number(values.tuningEligible || 0)
-    + Number(values.paintsEligible || 0)
-  const classified = Number(values.partsClassified || 0) + Number(values.tuningClassified || 0)
-    + Number(values.paintsClassified || 0)
-  return eligible > 0 ? t("result.coverageSummary", { classified, eligible }) : ""
-})
 const changeSummary = computed(() => {
   const values = status.value?.values || {}
   const total = Number(values.parts || 0) + Number(values.tuning || 0) + Number(values.paints || 0)
