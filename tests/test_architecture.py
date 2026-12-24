@@ -57,12 +57,12 @@ class ProductionModuleGraphTests(unittest.TestCase):
         )
 
     def test_race_generation_uses_id_bound_background_writes(self) -> None:
-        adapter = (MODULE_ROOT / "apiAdapter.lua").read_text(encoding="utf-8")
+        adapter = (MODULE_ROOT / "host/vehicleWriter.lua").read_text(encoding="utf-8")
         lifecycle = (MODULE_ROOT / "operationLifecycle.lua").read_text(encoding="utf-8")
 
         self.assertIn("core_vehicle_partmgmt.setConfigOfVehicle", adapter)
         self.assertIn("backgroundTarget = true", (MODULE_ROOT / "raceCoordinator.lua").read_text(encoding="utf-8"))
-        self.assertIn('"background_owned"', adapter)
+        self.assertIn('"background_owned"', (MODULE_ROOT / "host/vehicleReader.lua").read_text(encoding="utf-8"))
 
         candidate_block = lifecycle[
             lifecycle.index("local function recordReplacementCandidate"):

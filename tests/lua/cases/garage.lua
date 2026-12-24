@@ -1246,4 +1246,24 @@ tests.v080_dna_slots_below_a_part_still_to_be_restored_are_pending = function()
   equal(values["$toe_F"], 1.01); equal(values["$boost"], 12)
 end
 
+-- Live 0.41 finding: after Full Random the game still listed 16 values of a suspension
+-- that was gone, the DNA saved them and Restore Exact then demanded them back.
+tests.v080_dna_ignores_tuning_of_parts_that_are_gone = function()
+  local normalizer = require("ge/extensions/soturineChaosRandomizer/vehicleDNANormalizer")
+  local restore = require("ge/extensions/soturineChaosRandomizer/vehicleDNARestore")
+  local declared = {["$boost"] = {min = 0, max = 10, val = 4, title = "Boost"}}
+  local tuning = normalizer.normalizeTuning(declared, {["$boost"] = 4, ["$camber_FR"] = 0.935})
+  equal(#tuning, 1); equal(tuning[1].name, "$boost")
+  equal(#normalizer.normalizeTuning(nil, {["$boost"] = 4}), 1, "without declarations nothing proves a leftover")
+  local old = {final = {tuning = {
+    {name = "$boost", value = 4, minimum = 0, maximum = 10, title = "Boost"},
+    {name = "$camber_FR", value = 0.935},
+  }}}
+  local values, issues = restore.tuningValues(old, declared, "exact")
+  equal(values["$boost"], 4); equal(#issues, 0)
+  old.final.tuning[2].minimum, old.final.tuning[2].maximum = 0.9, 1.1
+  values, issues = restore.tuningValues(old, declared, "exact")
+  equal(#issues, 1); equal(issues[1].reason, "tuning_missing")
+end
+
 return tests

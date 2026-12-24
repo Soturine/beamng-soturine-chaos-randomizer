@@ -910,4 +910,35 @@ tests.v080_race_slot_never_starts_on_the_players_vehicle = function()
   truthy(targets[1].placed); equal(targets[1].background, true)
 end
 
+-- Live 0.41 finding: at 6 fps "Reindex" expired its fixed deadline while it was still advancing.
+tests.v080_reindex_survives_a_slow_frame_rate = function()
+  local harness = pipelineHarness.new({})
+  local readRegistry = harness.adapter.getRegistryData
+  harness.adapter.getRegistryData = function()
+    local ok, registry = readRegistry()
+    for index = 1, 900 do
+      local key = "bulk_" .. index
+      registry.models[key] = {key = key, Name = key, Type = "Car"}
+      registry.configs[key .. "/base"] = {model_key = key, key = "base", Name = "base"}
+    end
+    return ok, registry
+  end
+  truthy(harness.main.reindex())
+  local frames = 0
+  while harness.main.requestState().busy and frames < 60 do
+    pipelineHarness.advance(harness, 5, nil, 1); frames = frames + 1
+  end
+  local state = harness.main.requestState()
+  truthy(frames * 5 > 25, "the job must outlive one fixed deadline to prove anything: " .. frames)
+  equal(state.lastResult.code, "reindexed")
+end
+
+tests.v080_index_budget_follows_the_frame_time = function()
+  local frameBudget = require("ge/extensions/soturineChaosRandomizer/frameBudget")
+  equal(frameBudget.scaleToFrame(2, 1 / 60), 2)
+  near(frameBudget.scaleToFrame(2, 0.16), 8)
+  equal(frameBudget.scaleToFrame(2, 5), 10)
+  equal(frameBudget.scaleToFrame(2, nil), 2)
+end
+
 return tests

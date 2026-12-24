@@ -237,6 +237,17 @@ local function rolesContain(candidateRoles, requiredRoles)
   return true
 end
 
+-- One engine bay takes electric, combustion or other official units: swapping one for
+-- another changes the kind of propulsion, it does not remove it.
+local PROPULSION = {propulsion_electric = true, propulsion_combustion = true, propulsion_other = true}
+
+local function roleFilled(roles, role)
+  if (roles[role] or 0) > 0 then return true end
+  if not PROPULSION[role] then return false end
+  for name in pairs(PROPULSION) do if (roles[name] or 0) > 0 then return true end end
+  return false
+end
+
 local function validateSelection(slot, candidate, protectCriticalParts)
   if candidate == "" then return canEmpty(slot, protectCriticalParts) end
   if type(candidate) ~= "string" then return false, "invalid_candidate" end
@@ -443,7 +454,7 @@ local function validateGraph(graph, baseline, protectCriticalParts)
     local requiredCount = baseline.requiredRoles[role]
     -- Presence, not the count: another official engine or axle may fill the same
     -- role with fewer slots.
-    if (graph.roles and graph.roles[role] or 0) <= 0 then
+    if not roleFilled(graph.roles or {}, role) then
       failures[#failures + 1] = {reason = "required_role_missing:" .. role, role = role, expected = requiredCount}
     end
   end

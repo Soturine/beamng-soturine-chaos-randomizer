@@ -128,17 +128,18 @@ local function assess(evidence, classification)
     end
     if engine.oilLevelCritical == true then
       failures[#failures + 1] = {engine = engine.name, reason = "engine_oil_level_critical", observed = oilMass, minimum = minimum}
-    elseif not util.isFinite(oilMass) then
+    elseif not util.isFinite(oilMass)
+      or (oilMass == 0 and minimum == 0 and tonumber(engine.maximumSafeOilMass) == 0)
+    then
+      -- All zero is the state before the first thermal update.
       warnings[#warnings + 1] = {engine = engine.name, reason = "oil_mass_unavailable"}
     elseif oilMass <= 0 then
       failures[#failures + 1] = {engine = engine.name, reason = "engine_oil_zero", observed = oilMass, minimum = minimum}
     elseif util.isFinite(minimum) and minimum > 0 and oilMass < minimum then
       failures[#failures + 1] = {engine = engine.name, reason = "engine_oil_below_safe_mass", observed = oilMass, minimum = minimum}
     end
-    local coolantMass = tonumber(engine.coolantMass)
-    if engine.coolantExposed == true and util.isFinite(coolantMass) and coolantMass <= 0 then
-      failures[#failures + 1] = {engine = engine.name, reason = "engine_coolant_zero", observed = coolantMass}
-    end
+    -- Coolant is not judged here. The game reports 0 only for air-cooled engines and
+    -- keeps a water-cooled one above a minimum even without a radiator.
   end
   return withDecision({
     valid = #failures == 0, status = #failures > 0 and "unsafe" or (#warnings > 0 and "uncertain" or "safe"),

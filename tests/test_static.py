@@ -41,12 +41,12 @@ class StaticValidationTests(unittest.TestCase):
         allowed = {
             APP_PATH
             for APP_PATH in (
-                ROOT / "lua/ge/extensions/soturineChaosRandomizer/apiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/spawnApiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/aiAdapter.lua",
                 ROOT / "lua/ge/extensions/soturineChaosRandomizer/destinationMarker.lua",
             )
         }
+        allowed.update((ROOT / "lua/ge/extensions/soturineChaosRandomizer/host").glob("*.lua"))
         for path in sorted((ROOT / "lua").rglob("*.lua")):
             if path not in allowed:
                 with self.subTest(path=path.relative_to(ROOT)):

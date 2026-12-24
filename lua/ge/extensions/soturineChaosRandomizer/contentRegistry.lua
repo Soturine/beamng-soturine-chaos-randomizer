@@ -4,6 +4,7 @@
 local contentIndex = require("ge/extensions/soturineChaosRandomizer/contentIndex")
 local diagnosticsModule = require("ge/extensions/soturineChaosRandomizer/diagnostics")
 local domainOperations = require("ge/extensions/soturineChaosRandomizer/runtime/domainOperations")
+local frameBudget = require("ge/extensions/soturineChaosRandomizer/frameBudget")
 local incrementalIndexer = require("ge/extensions/soturineChaosRandomizer/incrementalIndexer")
 local operationState = require("ge/extensions/soturineChaosRandomizer/operationState")
 local performanceMetrics = require("ge/extensions/soturineChaosRandomizer/performanceMetrics")
@@ -84,14 +85,19 @@ function M.create(ctx)
   function C.processIncrementalIndex()
     if not runtime.indexer.active then return false end
     local started = adapter.clock()
+    local budgetMs = frameBudget.scaleToFrame(
+      runtime.frameBudgets.values.indexChunkBudgetMs, runtime.time.realDelta
+    )
     local ok, result, completed = incrementalIndexer.step(
-      runtime.indexer, adapter.clock(), adapter.clock,
-      runtime.frameBudgets.values.indexChunkBudgetMs, 128
+      runtime.indexer, adapter.clock(), adapter.clock, budgetMs, 128
     )
     local elapsedMs = math.max(0, (adapter.clock() - started) * 1000)
     performanceMetrics.record(runtime.performanceTelemetry, "registryIndexing", elapsedMs)
-    services.publisher.recordBudget("registryIndexing", elapsedMs, runtime.frameBudgets.values.indexChunkBudgetMs)
+    services.publisher.recordBudget("registryIndexing", elapsedMs, budgetMs)
     if runtime.active and runtime.active.kind == "reindex" and runtime.indexer.active then
+      -- The number of installed vehicles bounds the job; a slow frame rate is not a stall.
+      runtime.state.deadline = adapter.clock() + WAIT_TIMEOUT
+      runtime.state.operationDeadline = runtime.state.deadline
       local progress = incrementalIndexer.snapshot(runtime.indexer).progress
       runtime.progress.label, runtime.progress.value = "Reindexing installed content", 0.1 + progress * 0.8
       services.publisher.publishProgress(false)

@@ -86,7 +86,9 @@ local function tuningValues(entry, variables, mode)
   local issues = {}
   for _, saved in ipairs(entry.final and entry.final.tuning or {}) do
     local metadata = type(variables) == "table" and variables[saved.name] or nil
-    if type(metadata) ~= "table" then
+    if compatibility.isLeftoverTuning(saved, metadata) then
+      -- Nothing on the vehicle reads this value.
+    elseif type(metadata) ~= "table" then
       issues[#issues + 1] = {name = saved.name, reason = "tuning_missing"}
     else
       local minimum, maximum = compatibility.tuningBounds(metadata)

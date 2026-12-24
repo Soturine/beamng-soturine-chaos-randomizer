@@ -35,6 +35,12 @@ local function budgetFor(state, mode)
   return state.values[key], key
 end
 
+-- A slow frame can spare more time without being felt: at most 5% of it, capped at 10 ms.
+local function scaleToFrame(budgetMs, frameSeconds)
+  local spareMs = (tonumber(frameSeconds) or 0) * 1000 * 0.05
+  return math.max(budgetMs, math.min(10, spareMs))
+end
+
 local function check(state, stage, elapsedMs, budgetMs, now, warningSink, evidence)
   if type(state) ~= "table" or type(stage) ~= "string" or stage == ""
     or not util.isFinite(elapsedMs) or elapsedMs < 0
@@ -84,6 +90,7 @@ M.DEFAULTS = DEFAULTS
 M.normalize = normalize
 M.create = create
 M.budgetFor = budgetFor
+M.scaleToFrame = scaleToFrame
 M.check = check
 M.snapshot = snapshot
 

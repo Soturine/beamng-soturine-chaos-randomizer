@@ -1088,4 +1088,16 @@ tests.v080_changed_slots_are_counted_after_every_rescan = function()
   equal(slotCoverageLedger.summary(ledger).slotsChanged, 1)
 end
 
+-- Live 0.41 finding: a Vivace EV that received a combustion engine was refused for
+-- "missing" its electric propulsion.
+tests.v080_another_kind_of_propulsion_is_not_a_missing_role = function()
+  local baseline = {nodes = {}, roles = {propulsion_other = 1, steering = 1}, requiredRoles = {propulsion_other = 1, steering = 1}}
+  local function failures(roles)
+    return validator.validateGraph({nodes = {}, missingParts = {}, missingRequired = {}, roles = roles}, baseline, false).failures
+  end
+  equal(#failures({propulsion_combustion = 1, steering = 1}), 0)
+  equal(failures({steering = 1})[1].role, "propulsion_other")
+  equal(failures({propulsion_combustion = 1})[1].role, "steering")
+end
+
 return tests

@@ -68,6 +68,11 @@ local function resolver(slots, scan, modelKey)
 end
 
 -- Wheel alignment is declared from high to low in most official vehicles.
+-- DNA saved up to v0.7.12 can hold values of parts that were already gone.
+local function isLeftoverTuning(saved, metadata)
+  return type(metadata) ~= "table" and saved.minimum == nil and saved.maximum == nil and saved.title == nil
+end
+
 local function tuningBounds(metadata)
   local minimum, maximum = tonumber(metadata.min), tonumber(metadata.max)
   if minimum and maximum and minimum > maximum then return maximum, minimum end
@@ -189,22 +194,24 @@ local function evaluate(entry, environment, mode)
   local variables = environment.variables or {}
   for _, saved in ipairs(entry.final and entry.final.tuning or {}) do
     local metadata = variables[saved.name]
-    local minimum, maximum = tuningBounds(type(metadata) == "table" and metadata or {})
-    local available = minimum ~= nil and maximum ~= nil
-    local inRange = available and saved.value >= minimum and saved.value <= maximum
-    if partsDiffer and not inRange then
-      available, inRange = nil, nil
-      report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "apply_after_parent", reason = "tuning_pending_parts"}
-    elseif not available then
-      report.missing = report.missing + 1
-      report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "omit", reason = "tuning_missing"}
-      addDeviation(report, {phase = "target_preflight", reason = "tuning_missing", name = saved.name, blocking = false})
-    elseif not inRange then
-      report.changed = report.changed + 1
-      report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "clamp", reason = "tuning_out_of_range"}
-      addDeviation(report, {phase = "target_preflight", reason = "tuning_clamped", name = saved.name, blocking = false})
+    if not isLeftoverTuning(saved, metadata) then
+      local minimum, maximum = tuningBounds(type(metadata) == "table" and metadata or {})
+      local available = minimum ~= nil and maximum ~= nil
+      local inRange = available and saved.value >= minimum and saved.value <= maximum
+      if partsDiffer and not inRange then
+        available, inRange = nil, nil
+        report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "apply_after_parent", reason = "tuning_pending_parts"}
+      elseif not available then
+        report.missing = report.missing + 1
+        report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "omit", reason = "tuning_missing"}
+        addDeviation(report, {phase = "target_preflight", reason = "tuning_missing", name = saved.name, blocking = false})
+      elseif not inRange then
+        report.changed = report.changed + 1
+        report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "clamp", reason = "tuning_out_of_range"}
+        addDeviation(report, {phase = "target_preflight", reason = "tuning_clamped", name = saved.name, blocking = false})
+      end
+      report.tuning[#report.tuning + 1] = {name = saved.name, available = available, inRange = inRange}
     end
-    report.tuning[#report.tuning + 1] = {name = saved.name, available = available, inRange = inRange}
   end
   local paintCount = #(environment.paints or {})
   for index, _ in ipairs(entry.final and entry.final.paints or {}) do
@@ -303,6 +310,7 @@ end
 M.resolveSlot = resolveSlot
 M.resolver = resolver
 M.tuningBounds = tuningBounds
+M.isLeftoverTuning = isLeftoverTuning
 M.evaluate = evaluate
 M.deviationKey = deviationKey
 

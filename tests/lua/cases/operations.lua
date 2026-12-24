@@ -1630,4 +1630,20 @@ tests.v076_phase_watchdog_accepts_unique_evidence_but_not_callback_churn = funct
   end
 end
 
+-- Live 0.41 finding: every result with an air-cooled engine (MidTruck petrol, Autobello,
+-- Autobuggy) was thrown away because its coolant mass reads 0.
+tests.v080_air_cooled_engine_is_not_unsafe = function()
+  local guard = require("ge/extensions/soturineChaosRandomizer/engineFluidGuard")
+  local function assess(engine)
+    engine.name = "mainEngine"
+    return guard.assess({available = true, vehicleId = 7, engines = {engine}}, "drivable_combustion")
+  end
+  local airCooled = assess({oilMass = 3.48, minimumSafeOilMass = 2.61, maximumSafeOilMass = 4.35, coolantMass = 0, coolantExposed = true})
+  equal(airCooled.decision, guard.DECISIONS.VALID)
+  local notStarted = assess({oilMass = 0, minimumSafeOilMass = 0, maximumSafeOilMass = 0, coolantMass = 0, coolantExposed = true})
+  equal(notStarted.decision, guard.DECISIONS.UNKNOWN_OR_PENDING)
+  local empty = assess({oilMass = 0, minimumSafeOilMass = 2.61, maximumSafeOilMass = 4.35})
+  equal(empty.decision, guard.DECISIONS.INVALID_CONFIRMED)
+end
+
 return tests

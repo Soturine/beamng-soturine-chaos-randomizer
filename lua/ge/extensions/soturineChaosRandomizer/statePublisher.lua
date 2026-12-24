@@ -397,8 +397,9 @@ function M.create(ctx)
     }
   end
 
+  -- Encoding the payload again only to count its bytes costs as much as publishing it.
   function C.payloadBytes(payload)
-    if type(adapter.encodeJSON) ~= "function" then return 0 end
+    if runtime.settings.performanceProfiling ~= true or type(adapter.encodeJSON) ~= "function" then return 0 end
     local ok, encoded = adapter.encodeJSON(payload, false)
     return ok and type(encoded) == "string" and #encoded or 0
   end
