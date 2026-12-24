@@ -45,17 +45,26 @@ nearby place is tried. If no even place exists, the first one is still used.
 
 The reason was not in the log either. Failed slots are now logged.
 
-## Restore Exact thrown away while the parts were loading
+## Saved cars without an essential part could not be restored
 
-**Seen in** a headless run: a Starlander with 147 changed slots was saved, undone
-and restored. Every part was back, then the restore ended with `state_error` and
-rolled back. The run before it had passed.
+**Seen in** two headless runs. A Starlander with 147 changed slots was saved,
+undone and restored: every part was back, then the restore ended with
+`state_error` and rolled back. After that was fixed, an SBR4 whose random engine
+had left it without a combustion engine ended with "Safety could not confirm the
+current vehicle". Other runs had passed, because the cars drawn had an engine.
 
-**Cause.** The final check of a restore can find the parts still loading. It then
-waits and starts again, which is intended. The second start asked for the change
-`validating -> validating`, which the state machine refuses, and the restore took
-the refusal as a failure. The same check after Scramble and Full Random ignores
-that refusal, so only restores were affected.
+**Cause 1.** The final check trusts what it reads only if the operation and the
+state machine agree on the current phase. Scramble and Full Random update both.
+A restore updated only the state machine, so the reading counted as old. With all
+essential parts present nothing needs to be judged and the restore passed. With
+one missing, the check answered "not known yet" every time and gave up. Scramble
+had accepted the same car with a warning.
 
-**Fix.** The restore asks for the change only when it is not already in that
-state. A test with one unreadable check fails with `state_error` without the fix.
+**Cause 2.** After "not known yet" the check starts again. The second start asked
+for the change `validating -> validating`, which the state machine refuses, and
+the restore took the refusal as a failure. That hid cause 1.
+
+**Fix.** The final check, used by every operation, now sets the phase for both
+sides before it reads. A restore asks for the state change only when it is not
+already there. Two tests cover this: a restore without an essential part, and one
+where the parts cannot be read the first time. Both fail without the fix.

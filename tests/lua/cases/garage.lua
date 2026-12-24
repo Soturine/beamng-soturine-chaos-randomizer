@@ -540,6 +540,33 @@ tests.v081_restore_waits_for_a_vehicle_that_cannot_be_checked_yet = function()
   equal(state.lastResult.success, true)
 end
 
+tests.v081_restore_judges_the_vehicle_with_current_evidence = function()
+  local validator = require("ge/extensions/soturineChaosRandomizer/validator")
+  local validateGraph, final = validator.validateGraph, {}
+  local harness = pipelineHarness.new()
+  truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
+  truthy(harness.main.saveVehicleDNA("No Engine"))
+  local id = harness.main.requestState().garage.entries[1].id
+  -- A saved vehicle may lack its engine. Old evidence would leave that undecided forever.
+  validator.validateGraph = function(graph, baseline, protect)
+    final[#final + 1] = graph.evidence and graph.evidence.phaseCurrent
+    return validateGraph(graph, util.shallowMerge(baseline, {requiredRoles = {propulsion_other = 1}}), protect)
+  end
+  local ok, message = pcall(function()
+    truthy(harness.main.restoreVehicleDNA(id, "exact", false))
+    pipelineHarness.confirmReplacement(harness)
+    while harness.pendingParts do pipelineHarness.confirmParts(harness) end
+    if harness.pendingTuning then pipelineHarness.confirmTuning(harness) end
+    pipelineHarness.advance(harness, 0.5, nil, 8)
+  end)
+  validator.validateGraph = validateGraph
+  truthy(ok, message)
+  equal(final[#final], true)
+  local state = harness.main.requestState()
+  equal(state.lastResult.code, "dna_restore_exact")
+  equal(state.lastResult.success, true)
+end
+
 tests.restore_exact_failure_rolls_back_original_state = function()
   local harness = pipelineHarness.new()
   truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
