@@ -1,4 +1,5 @@
 {
   "ui.apps.soturineChaosRandomizer.name": "Soturine's Chaos Randomizer",
-  "ui.apps.soturineChaosRandomizer.description": "随机生成车辆，保存到车库，并创建有 AI 对手的活动。"
+  "ui.apps.soturineChaosRandomizer.description": "随机生成车辆，保存到车库，并创建有 AI 对手的活动。",
+  "Randomize vehicles, save them in a garage and create events with AI opponents": "随机生成车辆，保存到车库，并创建有 AI 对手的活动"
 }

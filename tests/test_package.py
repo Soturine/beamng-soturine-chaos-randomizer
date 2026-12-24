@@ -85,7 +85,7 @@ class PackageTests(unittest.TestCase):
             date = datetime.datetime.fromisoformat(released.group(1)).replace(tzinfo=datetime.timezone.utc)
             self.assertGreaterEqual(card["last_update"], int(date.timestamp()))
         # The game translates the card description by using the sentence itself as the key.
-        for language in ("pt_BR", "pt_PT", "es_ES", "es_419"):
+        for language in ("pt_BR", "pt_PT", "es_ES", "es_419", "de_DE", "fr_FR", "pl_PL", "ru_RU", "zh_Hans", "zh_Hant"):
             catalog = json.loads((ROOT / f"locales/translations/{language}/soturineChaosRandomizer.translation.json").read_text(encoding="utf-8"))
             self.assertIn(card["tag_line"], catalog, language)
 
