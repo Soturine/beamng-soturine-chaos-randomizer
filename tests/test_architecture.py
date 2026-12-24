@@ -58,17 +58,17 @@ class ProductionModuleGraphTests(unittest.TestCase):
 
     def test_race_generation_uses_id_bound_background_writes(self) -> None:
         adapter = (MODULE_ROOT / "apiAdapter.lua").read_text(encoding="utf-8")
-        main = (MODULE_ROOT / "main.lua").read_text(encoding="utf-8")
+        lifecycle = (MODULE_ROOT / "operationLifecycle.lua").read_text(encoding="utf-8")
 
         self.assertIn("core_vehicle_partmgmt.setConfigOfVehicle", adapter)
         self.assertIn("backgroundTarget = true", (MODULE_ROOT / "raceCoordinator.lua").read_text(encoding="utf-8"))
         self.assertIn('"background_owned"', adapter)
 
-        candidate_block = main[
-            main.index("local function recordReplacementCandidate"):
-            main.index("local function issueReplacement")
+        candidate_block = lifecycle[
+            lifecycle.index("local function recordReplacementCandidate"):
+            lifecycle.index("function C.issueReplacement")
         ]
-        self.assertIn("productionModules.raceFocusGuard.restore", candidate_block)
+        self.assertIn("raceFocusGuard.restore", candidate_block)
         self.assertIn("playerVehicleId = active.lineupPlayerVehicleId", candidate_block)
         self.assertIn("candidateVehicleId = result.vehicleId", candidate_block)
         self.assertEqual(candidate_block.count("adapter.enterVehicle"), 1)

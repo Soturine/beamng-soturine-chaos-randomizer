@@ -815,12 +815,12 @@ tests.v060_progress_watchdog_contract = function()
 end
 
 tests.v060_onupdate_housekeeping_contract = function()
-  local file = assert(io.open(root .. "/lua/ge/extensions/soturineChaosRandomizer/main.lua", "rb"))
+  local file = assert(io.open(root .. "/lua/ge/extensions/soturineChaosRandomizer/runtimeUpdateLoop.lua", "rb"))
   local source = file:read("*a")
   file:close()
-  truthy(not source:find("if processTargetTracking%(%) then return end"))
-  truthy(source:find("production%.race%.processSpawnDirector%(%)") ~= nil)
-  truthy(source:find("production%.ai%.update%(%)") ~= nil)
+  truthy(not source:find("if services%.events%.processTargetTracking%(%) then return end"))
+  truthy(source:find("services%.race%.processSpawnDirector%(%)") ~= nil)
+  truthy(source:find("services%.ai%.update%(%)") ~= nil)
   truthy(source:find("operation_watchdog", 1, true) ~= nil)
 end
 
@@ -851,7 +851,10 @@ tests.v062_mandatory_reason_codes_are_stable_contract = function()
   }
   local sources = {}
   for _, path in ipairs({
-    "/lua/ge/extensions/soturineChaosRandomizer/main.lua",
+    "/lua/ge/extensions/soturineChaosRandomizer/operationLifecycle.lua",
+    "/lua/ge/extensions/soturineChaosRandomizer/chaosCoordinator.lua",
+    "/lua/ge/extensions/soturineChaosRandomizer/recoveryCoordinator.lua",
+    "/lua/ge/extensions/soturineChaosRandomizer/runtimeUpdateLoop.lua",
     "/lua/ge/extensions/soturineChaosRandomizer/operationState.lua",
     "/lua/ge/extensions/soturineChaosRandomizer/vehicleTargetTracker.lua",
     "/lua/ge/extensions/soturineChaosRandomizer/vehicleRecovery.lua",
