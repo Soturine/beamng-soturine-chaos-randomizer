@@ -11,9 +11,9 @@
       <span>{{ t('race.behaviorReady') }}</span>
     </div>
     <div class="scr-behavior-grid" role="radiogroup" :aria-label="t('race.behavior')">
-      <button v-for="preset in quickPresets" :key="preset" type="button" role="radio"
+      <button v-for="preset in quickPresets" :key="preset" type="button" role="radio" bng-nav-item
         :aria-checked="selected === preset" :class="{ 'is-active': selected === preset }"
-        @click="selected = preset">{{ t(`race.aiPreset.${preset}`) }}</button>
+        @click="selected = preset"><strong>{{ t(`race.aiPreset.${preset}`) }}</strong><small>{{ t(`race.aiPresetHelp.${preset}`) }}</small></button>
     </div>
     <div class="scr-actions">
       <button type="button" class="is-hot" :disabled="!selected" @click="layout.raceStep = 'start'">{{ t('race.continueToStart') }}</button>

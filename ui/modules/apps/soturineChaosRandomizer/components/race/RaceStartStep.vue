@@ -1,11 +1,11 @@
 <template>
   <section class="scr-race-step">
     <dl class="scr-card scr-start-summary">
-      <dt>{{ t('race.episodeSeed') }}</dt><dd><code>{{ lineup?.episodeSeed || '—' }}</code></dd>
       <dt>{{ t('race.npcs') }}</dt><dd>{{ t('race.summary.aiReady', { count: aiReady, total: plannedOpponents }) }}</dd>
-      <dt>{{ t('race.formation') }}</dt><dd>{{ t(`race.formationValue.${formation}`) }} · {{ t('race.summary.positioned', { count: summary.positioned || 0, total: summary.generationReady || 0 }) }}</dd>
+      <dt>{{ t('race.formation') }}</dt><dd>{{ t(`race.formationValue.${formation}`) }}, {{ t('race.summary.positioned', { count: summary.positioned || 0, total: summary.generationReady || 0 }) }}</dd>
       <dt>{{ t('race.behavior') }}</dt><dd>{{ behavior ? t(`race.aiPreset.${behavior}`) : t('race.behaviorNotChosen') }}</dd>
-      <dt>{{ t('race.warnings') }}</dt><dd>{{ warningCount ? t('race.warningCount', { count: warningCount }) : t('common.none') }}</dd>
+      <template v-if="warningCount"><dt>{{ t('race.warnings') }}</dt><dd>{{ warningCount }}</dd></template>
+      <dt>{{ t('race.episodeSeed') }}</dt><dd><code>{{ lineup?.episodeSeed || '—' }}</code></dd>
     </dl>
 
     <div v-if="blocked" class="scr-race-summary is-blocked" role="status">
@@ -17,11 +17,11 @@
       <button type="button" @click="layout.raceStep = 'behavior'">{{ t('race.chooseBehavior') }}</button>
     </div>
     <div class="scr-actions">
-      <button type="button" class="is-hot" :disabled="blocked || !behavior || core.busy" @click="start">{{ t('race.startEvent') }}</button>
-      <button v-if="running" type="button" @click="stores.command.send('pauseManagedAI')">{{ t('race.pauseAll') }}</button>
-      <button v-if="running" type="button" @click="stores.command.send('resumeManagedAI')">{{ t('race.resumeAll') }}</button>
-      <button v-if="running" type="button" @click="stores.command.send('stopManagedAI')">{{ t('race.stopAll') }}</button>
-      <button v-if="hasAI" type="button" @click="stores.command.send('resetManagedAI')">{{ t('race.resetAll') }}</button>
+      <button type="button" :class="{ 'is-hot': !running }" :disabled="!canStart" @click="start">{{ t('race.startEvent') }}</button>
+      <button v-if="canPause" type="button" @click="send('pauseManagedAI')">{{ t('race.pauseAll') }}</button>
+      <button v-if="canResume" type="button" class="is-hot" @click="send('resumeManagedAI')">{{ t('race.resumeAll') }}</button>
+      <button v-if="running" type="button" @click="send('stopManagedAI')">{{ t('race.stopAll') }}</button>
+      <button v-if="vehicles.length" type="button" @click="send('resetManagedAI')">{{ t('race.resetAll') }}</button>
     </div>
     <div v-if="startResult" class="scr-race-summary" :class="{ 'is-warning': startResult.failed > 0 }" role="status" aria-live="polite">
       <strong>{{ t('race.summary.aiStarted', { count: startResult.started, total: startResult.requested }) }}</strong>
@@ -36,20 +36,17 @@
 import { computed } from "vue"
 import { useStores } from "../../stores/index.js"
 import AIVehicleList from "./AIVehicleList.vue"
-import { useRaceReadiness } from "../../composables/useRaceReadiness.js"
-import { failureLabels, isActiveAI, normalizeFormationCode } from "../../services/raceProtocol.js"
+import { useRaceStart } from "../../composables/useRaceStart.js"
+import { failureLabels, normalizeFormationCode } from "../../services/raceProtocol.js"
 
 const stores = useStores()
 const core = stores.core.state
 const layout = stores.uiLayout.state
 const { t, resultLabel } = stores.i18n
-const { lineup, summary, aiReady, plannedOpponents, blocked } = useRaceReadiness(stores)
-const behavior = computed(() => stores.race.state.aiOptions.behaviorPreset || "")
+const { lineup, summary, aiReady, plannedOpponents, blocked, vehicles, running, canPause, canResume, behavior, canStart, start, send } = useRaceStart(stores)
 const formation = computed(() => normalizeFormationCode(stores.race.state.placementOptions.mode))
 const warningCount = computed(() => (lineup.value?.warnings?.length || 0) + Number(summary.value.failed || 0)
   + Number(stores.race.state.spawnDirector?.lastResult?.failed || 0))
-const hasAI = computed(() => (stores.race.state.aiDirector?.vehicles || []).length > 0)
-const running = computed(() => (stores.race.state.aiDirector?.vehicles || []).some(isActiveAI))
 const startResult = computed(() => {
   const result = core.lastResult
   if (!String(result?.code || "").startsWith("ai_director_")) return null
@@ -59,5 +56,4 @@ const startResult = computed(() => {
     reasons: failureLabels(details.failures, resultLabel),
   }
 })
-const start = () => stores.command.send("startAIQuickPreset", [behavior.value])
 </script>

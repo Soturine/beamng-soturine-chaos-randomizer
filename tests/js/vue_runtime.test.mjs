@@ -284,25 +284,31 @@ check(status.items.some(item => item.code === "lock_profile_updated"), false)
 status.dispose()
 check(status.items.length, 0)
 
-const enUS = JSON.parse(await source("ui/modules/apps/soturineChaosRandomizer/i18n/en-US.json"))
-const ptBR = JSON.parse(await source("ui/modules/apps/soturineChaosRandomizer/i18n/pt-BR.json"))
-const esES = JSON.parse(await source("ui/modules/apps/soturineChaosRandomizer/i18n/es-ES.json"))
+const APP = "ui/modules/apps/soturineChaosRandomizer"
+const i18nSource = await source(`${APP}/services/i18n.js`)
+const catalogs = {}
+const catalogImports = []
+for (const [line, name, locale] of i18nSource.matchAll(/import (\w+) from "\.\.\/i18n\/([\w-]+)\.json"/g)) {
+  catalogs[locale] = JSON.parse(await source(`${APP}/i18n/${locale}.json`))
+  catalogImports.push([line, () => `const ${name} = ${JSON.stringify(catalogs[locale])}`])
+}
+const enUS = catalogs["en-US"], ptBR = catalogs["pt-BR"]
 const i18nModule = await load(
-  "ui/modules/apps/soturineChaosRandomizer/services/i18n.js",
+  `${APP}/services/i18n.js`,
   [
     [/import \{ computed, ref \} from "vue"/, "const ref = value => ({ value }); const computed = getter => ({ get value() { return getter() } })"],
-    [/import enUS from "\.\.\/i18n\/en-US\.json"/, `const enUS = ${JSON.stringify(enUS)}`],
-    [/import ptBR from "\.\.\/i18n\/pt-BR\.json"/, `const ptBR = ${JSON.stringify(ptBR)}`],
-    [/import esES from "\.\.\/i18n\/es-ES\.json"/, `const esES = ${JSON.stringify(esES)}`],
+    ...catalogImports,
     [/import \{ auditCatalog, terminologyForLocale \} from "\.\.\/i18n\/terminology\.js"/,
       "const terminologyForLocale = locale => ({ locale, brand: {}, preservedTerms: [] }); const auditCatalog = () => []"],
   ],
 )
+check(i18nModule.LOCALES.map(item => item.value).sort(), Object.keys(catalogs).sort())
+check(Object.keys(catalogs).length, 12)
 const i18n = i18nModule.createI18n()
 check(i18n.locale.value, "en-US")
 check(i18n.t("nav.garage"), "Garage")
 check(i18n.t("missing.semantic.key"), "Key")
-check(i18n.t("status.progress", { percent: 42 }), "42% complete")
+check(i18n.t("status.attempt", { current: 1, total: 3 }), "Attempt 1 of 3")
 check(i18n.plural("race.competitors", 1), "1 competitor")
 check(i18n.plural("race.competitors", 4), "4 competitors")
 i18n.setGameLocale("pt_PT")
@@ -317,20 +323,24 @@ i18n.setGameLocale("es_MX")
 check(i18n.locale.value, "es-ES")
 check(i18n.t("nav.garage"), "Garaje")
 check(i18n.plural("race.competitors", 2), "2 competidores")
-i18n.setGameLocale("de-DE")
-check(i18n.locale.value, "en-US")
+// The folder names of the game, and languages it does not have.
+for (const [game, own] of [["de_DE", "de-DE"], ["es_419", "es-ES"], ["fr_FR", "fr-FR"], ["pl_PL", "pl-PL"],
+  ["ru_RU", "ru-RU"], ["zh_Hans", "zh-Hans"], ["zh_Hant", "zh-Hans"], ["uk", "uk-UA"], ["cs-CZ", "cs-CZ"],
+  ["sv", "sv-SE"], ["tr", "tr-TR"], ["ja_JP", "en-US"], ["", "en-US"], [undefined, "en-US"]]) {
+  check(i18nModule.normalizeLocale(game), own)
+}
 i18n.setPreference({ localeMode: "manual", manualLocale: "es-ES" })
 check(i18n.locale.value, "es-ES")
 check(i18n.localeMode.value, "manual")
 check(i18n.manualLocale.value, "es-ES")
-check(Object.keys(enUS).length, Object.keys(ptBR).length)
-check(Object.keys(enUS).length, Object.keys(esES).length)
+const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort().join()
+for (const catalog of Object.values(catalogs)) {
+  check(Object.keys(catalog), Object.keys(enUS))
+  check(Object.keys(enUS).filter(key => !catalog[key].trim() || placeholders(catalog[key]) !== placeholders(enUS[key])), [])
+  truthy(!Object.values(catalog).some(value => /<[^>]+>/.test(value)))
+}
 truthy(Object.keys(enUS).length >= 180)
 for (const technical of ["modelKey", "generatorVersion", "stateVersion", "operationId"]) truthy(i18n.t(technical) !== technical)
-truthy(ptBR["garage.restoreConfirm"].length > enUS["garage.restoreConfirm"].length)
-truthy(!Object.values(enUS).some(value => /<[^>]+>/.test(value)))
-truthy(!Object.values(ptBR).some(value => /<[^>]+>/.test(value)))
-truthy(!Object.values(esES).some(value => /<[^>]+>/.test(value)))
 const terminology = await load("ui/modules/apps/soturineChaosRandomizer/i18n/terminology.js")
 check(terminology.PRODUCT_BRAND.official, "Soturine's Chaos Randomizer")
 check(terminology.PRODUCT_BRAND.short, "Soturine's Chaos")

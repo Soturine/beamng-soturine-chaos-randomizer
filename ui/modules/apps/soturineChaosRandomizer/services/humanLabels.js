@@ -36,6 +36,9 @@ export function humanPartLabel(slot, t) {
   return looksAuthored ? raw : titleCase(raw)
 }
 
+// Stored when the player types no name; shown as the car model instead.
+export const DEFAULT_SAVED_NAME = "Vehicle DNA"
+
 export function vehicleDisplayName(entry, t) {
   const explicit = [
     entry?.displayName, entry?.vehicleName, entry?.modelName,
@@ -48,11 +51,11 @@ export function vehicleDisplayName(entry, t) {
   const modelKey = clean(entry?.modelKey || entry?.final?.modelKey || entry?.base?.modelKey)
   const savedName = clean(entry?.name)
   const generatedDefault = modelKey && savedName.toLocaleLowerCase() === `${modelKey} dna`.toLocaleLowerCase()
-  if (savedName && !generatedDefault && savedName !== t("garage.defaultName")) return savedName
+  if (savedName && !generatedDefault && savedName !== DEFAULT_SAVED_NAME && savedName !== t("garage.defaultName")) return savedName
   if (clean(entry?.modelLabel)) return clean(entry.modelLabel)
   if (KNOWN_MODELS[modelKey]) return KNOWN_MODELS[modelKey]
   if (modelKey) return titleCase(modelKey)
-  return savedName || t("garage.defaultName")
+  return t("garage.defaultName")
 }
 
 export function vehicleSummary(entry, t) {

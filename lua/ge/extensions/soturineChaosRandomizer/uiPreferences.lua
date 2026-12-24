@@ -5,7 +5,10 @@ local M = {}
 
 M.SCHEMA_VERSION = 2
 
-local SUPPORTED_LOCALES = { ["en-US"] = true, ["pt-BR"] = true, ["es-ES"] = true }
+-- The catalogs in ui/modules/apps/soturineChaosRandomizer/i18n.
+local SUPPORTED_LOCALES = {}
+for _, locale in ipairs({"en-US", "pt-BR", "es-ES", "de-DE", "fr-FR", "pl-PL",
+  "ru-RU", "uk-UA", "cs-CZ", "sv-SE", "tr-TR", "zh-Hans"}) do SUPPORTED_LOCALES[locale] = true end
 
 local DEFAULT_RACE = {
   count = 4,

@@ -18,7 +18,7 @@ window. "Pending" means the owner has not tried it.
 | Safety | ternary stable-evidence gate, bounded recovery | Headless |
 | Registry and content | classified by the fields BeamNG writes; hidden content excluded | Headless: 127 models, 1,817 configurations |
 | Multiplayer readiness | fail-closed authority; no BeamMP integration claim | Not applicable |
-| i18n and locales | complete en-US, pt-BR, es-ES; other languages show English | Pending |
+| i18n and locales | twelve complete catalogs, nine without native review; other languages show English | Pending |
 | Persistence | settings schema 9, UI preferences 2, Vehicle DNA schema 1 | Headless; upgrade over real data Pending |
 | Determinism | generator 6 and stable substream vectors | Automated only |
 | Package | deterministic ZIP, checksum, manifest; extracted graph gates | Not applicable |

@@ -166,33 +166,38 @@ class StaticValidationTests(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_i18n_catalogs_are_complete_and_safe(self) -> None:
-        en = json.loads((APP / "i18n/en-US.json").read_text(encoding="utf-8"))
-        pt = json.loads((APP / "i18n/pt-BR.json").read_text(encoding="utf-8"))
-        es = json.loads((APP / "i18n/es-ES.json").read_text(encoding="utf-8"))
-        self.assertEqual(set(en), set(pt))
-        self.assertEqual(set(en), set(es))
+        catalogs = {
+            path.stem: json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted((APP / "i18n").glob("*.json"))
+        }
+        en = catalogs["en-US"]
         self.assertGreaterEqual(len(en), 200)
-        for locale, catalog in (("en-US", en), ("pt-BR", pt), ("es-ES", es)):
+        for locale, catalog in catalogs.items():
             with self.subTest(locale=locale):
+                self.assertEqual(list(en), list(catalog))
                 self.assertFalse(any(re.search(r"<[^>]+>", value) for value in catalog.values()))
                 self.assertIn("race.competitors.one", catalog)
                 self.assertIn("race.competitors.other", catalog)
+        # The interface, the saved preference and the package offer the same languages.
+        service = (APP / "services/i18n.js").read_text(encoding="utf-8")
+        preferences = (ROOT / "lua/ge/extensions/soturineChaosRandomizer/uiPreferences.lua").read_text(encoding="utf-8")
+        for locale in catalogs:
+            self.assertIn(f'{{ value: "{locale}", label:', service)
+            self.assertIn(f'"{locale}"', preferences)
+            self.assertIn(f"i18n/{locale}.json", "\n".join(validate_package.REQUIRED_PATHS))
         # Every result the backend names literally must explain itself to the player.
         for source in sorted((ROOT / "lua/ge/extensions/soturineChaosRandomizer").rglob("*.lua")):
             codes = re.findall(r'setResult\(\s*(?:true|false|ok)\s*,\s*"([a-z_0-9]+)"', source.read_text(encoding="utf-8"))
             self.assertEqual([code for code in sorted(set(codes)) if f"result.{code}" not in en], [], source.name)
-        service = (APP / "services/i18n.js").read_text(encoding="utf-8")
         self.assertIn('messages["en-US"][key] ?? humanizeKey(key)', service)
         self.assertIn("humanizeKey", service)
         self.assertIn("Intl.NumberFormat", service)
-        self.assertIn('language.startsWith("es")', service)
         self.assertIn("localeMode", service)
-        self.assertEqual(es["nav.settings"], "Ajustes")
 
     def test_v075_ai_i18n_layout_and_terminology_contracts(self) -> None:
         catalogs = {
-            locale: json.loads((APP / f"i18n/{locale}.json").read_text(encoding="utf-8"))
-            for locale in ("en-US", "pt-BR", "es-ES")
+            path.stem: json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted((APP / "i18n").glob("*.json"))
         }
         modes = ("Destination", "Route", "Follow", "Chase", "Flee", "Traffic", "Roam")
         presets = ("Follow", "Convoy", "Chase", "Flee", "Traffic", "Roam", "Swarm")

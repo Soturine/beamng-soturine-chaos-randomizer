@@ -1,10 +1,7 @@
 <template>
-  <section class="scr-card">
-    <h3>{{ t('locks.summary', { count: activeCount }) }}</h3>
-    <div class="scr-actions">
-      <button type="button" :disabled="core.busy" @click="send('lockConfiguration', [true])">{{ t('locks.lockConfigurationCurrent') }}</button>
-      <button type="button" @click="showDetails">{{ t('locks.manage') }}</button>
-    </div>
+  <section class="scr-card scr-lock-summary">
+    <span><strong>{{ t('locks.title') }}</strong><small>{{ t(activeCount ? 'locks.activeCount' : 'locks.noneActive', { count: activeCount }) }}</small></span>
+    <button type="button" @click="showDetails">{{ t('locks.manage') }}</button>
 
     <DetailsPanel :open="open" :title="t('locks.manage')" mode="drawer" @close="open = false">
       <div class="scr-toolbar">
@@ -13,6 +10,7 @@
       </div>
       <ToggleField v-model="showTechnical" :label="t('locks.showTechnicalIds')" />
       <section class="scr-lock-manager-controls">
+        <button type="button" :disabled="core.busy" @click="send('lockConfiguration', [true])">{{ t('locks.lockConfigurationCurrent') }}</button>
         <h4>{{ t('locks.categories') }}</h4>
         <div class="scr-chip-grid">
           <button v-for="category in categories" :key="category" type="button" :aria-pressed="locks.categories?.[category] === true" :class="{ 'is-active': locks.categories?.[category] }" :disabled="core.busy" @click="send('lockCategory', [category, locks.categories?.[category] !== true])">{{ t(`locks.category.${category}`) }}</button>

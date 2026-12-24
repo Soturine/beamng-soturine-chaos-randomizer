@@ -9,54 +9,17 @@
     v-bng-scoped-nav="{ scopeId: 'soturine-chaos-randomizer', type: 'container', preferAutoFocus: true }"
     v-bng-on-ui-nav:back="back"
   >
-    <AppHeader @toggle-compact="toggleCompact" @settings="selectTab('settings')" />
+    <AppHeader @toggle-compact="toggleCompact" @settings="toggleSettings" />
+    <AppNavigation :active="layout.activeTab" @select="selectTab" />
     <CompatibilityBadge />
     <OperationProgress @cancel="cancel" />
 
-    <section v-if="layout.mode === 'compact'" class="scr-compact scr-compact-layout" :aria-label="t(`nav.${layout.activeTab}`)">
-      <header><strong>{{ t(`nav.${layout.activeTab}`) }}</strong><span v-if="core.busy">{{ percent }}%</span></header>
-      <div v-if="layout.activeTab === 'chaos'" class="scr-compact-chaos">
-        <ChaosActions />
-        <button v-if="core.busy" type="button" @click="cancel">{{ t('status.cancelSafe') }}</button>
-      </div>
-      <div v-else-if="layout.activeTab === 'garage'" class="scr-compact-summary">
-        <strong>{{ currentDNAName }}</strong>
-        <span>{{ t('garage.savedCount', { count: stores.i18n.formatNumber(entries.length) }) }}</span>
-        <div class="scr-actions">
-          <button type="button" :disabled="!currentDNA" @click="garageStep(-1)">{{ t('common.previous') }}</button>
-          <button type="button" :disabled="!currentDNA || core.busy" @click="restoreCurrentDNA">{{ t('garage.restoreExact') }}</button>
-          <button type="button" :disabled="!currentDNA || core.busy" @click="stores.command.send('replayVehicleDNAGeneration', [currentDNA.id, 'original'])">{{ t('garage.replay') }}</button>
-          <button type="button" :disabled="!currentDNA" @click="garageStep(1)">{{ t('common.next') }}</button>
-        </div>
-      </div>
-      <div v-else-if="layout.activeTab === 'race'" class="scr-compact-summary">
-        <template v-if="compactRaceReady">
-          <strong>{{ t('race.compactReadyFailed', { ready: compactReadyCount, failed: compactFailedCount }) }}</strong>
-          <span>{{ t(`race.presetValue.${race.options?.preset || 'Balanced'}`) }}</span>
-        </template>
-        <template v-else>
-          <strong>{{ compactRaceSummary }}</strong>
-          <span>{{ t(`race.presetValue.${race.options?.preset || 'Balanced'}`) }}</span>
-        </template>
-        <div class="scr-actions">
-          <button v-if="compactRaceReady" type="button" :disabled="core.busy" @click="compactRaceAdvance">{{ t('race.positionOrStart') }}</button>
-          <button v-else-if="!race.lineup?.current?.active && !core.busy" type="button" @click="generateCompactRace">{{ t('race.generate') }}</button>
-          <button v-else type="button" @click="stores.command.send('cancelRaceGeneration')">{{ t('race.cancelGeneration') }}</button>
-        </div>
-      </div>
-      <div v-else class="scr-compact-summary">
-        <span>{{ t('settings.seedSummary', { mode: t(`settings.seedMode.${settings.seedMode || 'random'}`), content: t(`settings.content.${settings.contentFilter || 'everything'}`) }) }}</span>
-        <button type="button" @click="toggleCompact">{{ t('app.settings') }}</button>
-      </div>
-    </section>
-
-    <section v-else class="scr-normal-layout" :aria-label="t(`nav.${layout.activeTab}`)">
-      <AppNavigation :active="layout.activeTab" @select="selectTab" />
-      <main class="scr-body" bng-nav-scroll>
-        <ErrorBoundary v-if="layout.activeTab === 'chaos'" scope="tab:chaos" area-key="nav.chaos"><ChaosPanel /></ErrorBoundary>
-        <ErrorBoundary v-else-if="layout.activeTab === 'garage'" scope="tab:garage" area-key="nav.garage" back-key="errors.backToChaos" @back="selectTab('chaos')"><GaragePanel /></ErrorBoundary>
-        <ErrorBoundary v-else-if="layout.activeTab === 'race'" scope="tab:race" area-key="nav.race" back-key="errors.backToChaos" @back="selectTab('chaos')"><RacePanel /></ErrorBoundary>
-        <ErrorBoundary v-else scope="tab:settings" area-key="nav.settings" back-key="errors.backToChaos" @back="selectTab('chaos')"><SettingsPanel /></ErrorBoundary>
+    <section :class="layout.compact ? 'scr-compact-layout' : 'scr-normal-layout'" :aria-label="t(`nav.${layout.activeTab}`)">
+      <main ref="body" :key="layout.mode" :class="layout.compact ? 'scr-compact' : 'scr-body'" bng-nav-scroll>
+        <ErrorBoundary :key="layout.activeTab" :scope="`tab:${layout.activeTab}`" :area-key="`nav.${layout.activeTab}`"
+          :back-key="layout.activeTab === 'chaos' ? '' : 'errors.backToChaos'" @back="selectTab('chaos')">
+          <component :is="VIEWS[layout.compact ? 'compact' : 'normal'][layout.activeTab]" v-bind="viewListeners" />
+        </ErrorBoundary>
       </main>
     </section>
     <GlobalStatus @details="toggleDetails" />
@@ -66,7 +29,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue"
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { vBngOnUiNav, vBngScopedNav } from "@/common/directives"
 import { useStores } from "../../stores/index.js"
 import { useResponsiveLayout, widthClassFor } from "../../composables/useResponsiveLayout.js"
@@ -79,22 +42,34 @@ import GlobalStatus from "./GlobalStatus.vue"
 import OperationDetailsDrawer from "./OperationDetailsDrawer.vue"
 import ConfirmDialog from "../common/ConfirmDialog.vue"
 import ErrorBoundary from "../common/ErrorBoundary.vue"
-import ChaosActions from "../chaos/ChaosActions.vue"
 import ChaosPanel from "../chaos/ChaosPanel.vue"
 import GaragePanel from "../garage/GaragePanel.vue"
 import RacePanel from "../race/RacePanel.vue"
 import SettingsPanel from "../settings/SettingsPanel.vue"
-import { vehicleDisplayName } from "../../services/humanLabels.js"
-import { formationRuntimeName } from "../../services/raceProtocol.js"
+import CompactChaos from "../compact/CompactChaos.vue"
+import CompactGarage from "../compact/CompactGarage.vue"
+import CompactRace from "../compact/CompactRace.vue"
+import CompactSettings from "../compact/CompactSettings.vue"
+
+// The compact mode has its own content for every tab, not a scaled normal view.
+const VIEWS = Object.freeze({
+  normal: { chaos: ChaosPanel, garage: GaragePanel, race: RacePanel, settings: SettingsPanel },
+  compact: { chaos: CompactChaos, garage: CompactGarage, race: CompactRace, settings: CompactSettings },
+})
 
 const stores = useStores()
-const core = stores.core.state
-const race = stores.race.state
-const settings = stores.settings.state
 const layout = stores.uiLayout.state
 const { t } = stores.i18n
 const root = ref(null)
-const garageIndex = ref(0)
+const body = ref(null)
+// A new tab or step starts at its top, wherever the previous one was scrolled.
+watch(() => [layout.activeTab, layout.raceStep], () => { if (body.value) body.value.scrollTop = 0 }, { flush: "post" })
+// The preview is drawn on the ground of the game: it goes away with the Events tab.
+function hidePreview() {
+  if (stores.race.state.racePreview?.enabled) stores.command.send("previewLineupSpawn", [{ previewEnabled: false }])
+}
+watch(() => layout.activeTab, (_, previous) => { if (previous === "race") hidePreview() })
+onUnmounted(hidePreview)
 useResponsiveLayout(root, stores.uiLayout)
 // Defence in depth for the clipped shell: if anything scrolls the shell itself
 // (not the body), put the header and tabs back in view.
@@ -107,26 +82,7 @@ const keepShellInView = event => {
 onMounted(() => root.value?.addEventListener("scroll", keepShellInView, true))
 onUnmounted(() => root.value?.removeEventListener("scroll", keepShellInView, true))
 
-const percent = computed(() => Math.round(Number(core.progress?.overallProgress ?? core.progress?.value ?? 0) * 100))
 const widthClass = computed(() => widthClassFor(layout.width))
-const entries = computed(() => stores.garage.state.entries || [])
-const currentDNA = computed(() => {
-  if (!entries.value.length) return null
-  garageIndex.value = Math.min(garageIndex.value, entries.value.length - 1)
-  return entries.value[garageIndex.value]
-})
-const currentDNAName = computed(() => currentDNA.value ? vehicleDisplayName(currentDNA.value, t) : t("garage.empty"))
-const raceTotal = computed(() => Math.max(2, Number(race.options?.count || 4)))
-const raceOpponents = computed(() => Math.max(1, raceTotal.value - (race.options?.participationMode === "player" ? 1 : 0)))
-const compactRaceSummary = computed(() => t(
-  race.options?.participationMode === "player" ? "race.configSummaryPlayer" : "race.configSummarySpectator",
-  { total: raceTotal.value, opponents: raceOpponents.value },
-))
-const compactLineup = computed(() => race.lineup?.current)
-const compactRaceReady = computed(() => ["lineup_ready", "lineup_partial"].includes(compactLineup.value?.generationState))
-const compactReadyCount = computed(() => Number(compactLineup.value?.summary?.ready || 0))
-const compactFailedCount = computed(() => Number(compactLineup.value?.summary?.failed || 0))
-const compactManagedCount = computed(() => (race.spawnDirector?.managed || []).length)
 const preferredSize = computed(() => stores.uiLayout.preferredSize(layout.activeTab))
 const normalMinimum = computed(() => stores.uiLayout.normalMinimum())
 const geometryStyle = computed(() => {
@@ -141,36 +97,14 @@ const geometryStyle = computed(() => {
   return style
 })
 
-function selectTab(tab) { stores.uiLayout.setTab(tab) }
-function garageStep(delta) { if (entries.value.length) garageIndex.value = (garageIndex.value + delta + entries.value.length) % entries.value.length }
-async function restoreCurrentDNA() {
-  const entry = currentDNA.value
-  if (!entry) return
-  await stores.command.send("preflightVehicleDNA", [entry.id, "exact"])
-  if (await confirmDialog(layout, t("garage.restoreExact"), t("garage.restoreConfirm", { mode: t("garage.restoreExact"), name: entry.name }))) {
-    stores.command.send("restoreVehicleDNA", [entry.id, "exact", false])
-  }
+const lastTab = ref("chaos")
+function selectTab(tab) {
+  if (tab !== "settings") lastTab.value = tab
+  stores.uiLayout.setTab(tab)
 }
-function compactRaceAdvance() {
-  if (compactManagedCount.value > 0) {
-    stores.command.send("startAIQuickPreset", ["Traffic"])
-    return
-  }
-  const options = { ...race.placementOptions }
-  options.mode = formationRuntimeName(options.mode)
-  options.spawnAll = true
-  options.useNextLineupCompetitor = true
-  options.count = Math.max(1, compactReadyCount.value)
-  stores.command.send("startLineupSpawn", [options])
-}
-function generateCompactRace() {
-  const episodeSeed = String(race.options?.episodeSeed || "").trim()
-  stores.command.send("createChaosLineup", [{
-    ...race.options,
-    episodeSeed,
-    seedIntent: episodeSeed ? "explicit" : "new",
-  }])
-}
+// The gear opens the settings and, pressed again, returns to where the player was.
+const toggleSettings = () => selectTab(layout.activeTab === "settings" ? lastTab.value : "settings")
+const viewListeners = computed(() => layout.compact && layout.activeTab === "settings" ? { onExpand: toggleCompact } : {})
 async function toggleCompact() {
   const next = !layout.compact
   stores.uiLayout.setCompact(next)
@@ -180,5 +114,5 @@ async function toggleCompact() {
 }
 function toggleDetails() { stores.uiLayout.toggleDetails() }
 async function cancel() { if (await confirmDialog(layout, t("status.cancelSafe"), t("status.cancelConfirm"))) stores.command.send("cancelCurrentOperation") }
-function back() { if (layout.dialog) return; if (layout.detailsOpenByTab[layout.activeTab]) stores.uiLayout.toggleDetails(layout.activeTab); else if (layout.activeTab !== "chaos") selectTab("chaos") }
+function back() { if (layout.dialog) return; if (layout.detailsOpenByTab[layout.activeTab]) stores.uiLayout.toggleDetails(layout.activeTab); else if (layout.activeTab !== "chaos") selectTab(layout.activeTab === "settings" ? lastTab.value : "chaos") }
 </script>

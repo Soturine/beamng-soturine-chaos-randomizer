@@ -11,8 +11,8 @@ export const createUILayoutStore = (profiler = null) => {
     race: { width: 620 }, settings: { width: 520 },
   }
   const compactSizeByTab = {
-    chaos: { width: 340, height: 250 }, garage: { width: 340, height: 270 },
-    race: { width: 360, height: 290 }, settings: { width: 340, height: 240 },
+    chaos: { width: 340, height: 270 }, garage: { width: 340, height: 330 },
+    race: { width: 340, height: 330 }, settings: { width: 340, height: 240 },
   }
   const detailsOpenByTab = { chaos: false, garage: false, race: false, settings: false }
   const lastExpandedSizeByTab = Object.fromEntries(Object.entries(normalMinSizeByTab)
@@ -23,7 +23,7 @@ export const createUILayoutStore = (profiler = null) => {
   const state = reactive({
     activeTab: "chaos", raceStep: "setup", garageSection: "saved", compact: false, mode: "normal",
     details: detailsOpenByTab, detailsOpenByTab,
-    garageView: "grid", width: initialNormalSize.width, height: initialNormalSize.height, reducedMotion: false,
+    width: initialNormalSize.width, height: initialNormalSize.height, reducedMotion: false,
     hostSize: { ...initialNormalSize }, normalMinSize: normalMinSizeByTab.chaos,
     normalMinSizeByTab, normalPreferredWidth,
     normalPreferredHeightByTab: Object.fromEntries(Object.entries(normalMinSizeByTab)

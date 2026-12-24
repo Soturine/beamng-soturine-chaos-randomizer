@@ -2,11 +2,11 @@
   <section v-if="core.busy" class="scr-progress" aria-live="polite">
     <div>
       <strong>{{ phaseLabel }}</strong>
-      <span>{{ t('status.progress', { percent }) }}</span>
+      <span>{{ percent }}%</span>
     </div>
     <span v-if="attempt > 1">{{ t('status.attempt', { current: attempt, total: attemptTotal }) }}</span>
     <div class="scr-progress-track" role="progressbar" :aria-label="t('a11y.progress')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent"><i :style="{ width: `${percent}%` }"></i></div>
-    <button type="button" @click="$emit('cancel')">{{ t('status.cancelSafe') }}</button>
+    <button type="button" @click="$emit('cancel')">{{ t('common.cancel') }}</button>
   </section>
 </template>
 <script setup>

@@ -13,13 +13,11 @@ export const PRESERVED_TERMS = Object.freeze([
 const FORBIDDEN_LOCALIZATIONS = Object.freeze({
   // "Prévia" is the owner-approved pt-BR label for the formation preview (v0.7.11).
   "pt-BR": [Object.freeze({ pattern: /\bsemente\b/i, preferred: "Seed" })],
-  "es-ES": [],
-  "en-US": [],
 })
 
 export function terminologyForLocale(locale) {
   return Object.freeze({
-    locale: FORBIDDEN_LOCALIZATIONS[locale] ? locale : "en-US",
+    locale,
     brand: PRODUCT_BRAND,
     preservedTerms: PRESERVED_TERMS,
   })

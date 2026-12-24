@@ -1,2 +1,18 @@
-<template><section class="scr-card"><h3>{{ t('settings.safety') }}</h3><ToggleField :model-value="settings.allowMissingParts === true" :label="t('settings.allowMissing')" @update:model-value="value => update('allowMissingParts', value)" /><ToggleField :model-value="settings.protectCriticalParts === true" :label="t('settings.protectCritical')" @update:model-value="value => update('protectCriticalParts', value)" /><ToggleField :model-value="settings.extremeTuning === true" :label="t('settings.extremeTuning')" @update:model-value="value => update('extremeTuning', value)" /><ToggleField :model-value="settings.allowPartialResult === true" :label="t('settings.partialResult')" @update:model-value="value => update('allowPartialResult', value)" /></section></template>
-<script setup>import { useStores } from "../../stores/index.js"; import ToggleField from "../common/ToggleField.vue"; const stores = useStores(); const settings = stores.settings.state; const { t } = stores.i18n; const update = (field, value) => stores.command.send("updateSettings", [{ [field]: value }])</script>
+<template>
+  <SettingsSection :title="t('settings.safety')">
+    <ToggleField v-for="[field, label] in fields" :key="field" :model-value="settings[field] === true" :label="t(label)" @update:model-value="value => update(field, value)" />
+  </SettingsSection>
+</template>
+<script setup>
+import { useStores } from "../../stores/index.js"
+import ToggleField from "../common/ToggleField.vue"
+import SettingsSection from "./SettingsSection.vue"
+const stores = useStores()
+const settings = stores.settings.state
+const { t } = stores.i18n
+const fields = [
+  ["protectCriticalParts", "settings.protectCritical"], ["allowMissingParts", "settings.allowMissing"],
+  ["extremeTuning", "settings.extremeTuning"], ["allowPartialResult", "settings.partialResult"],
+]
+const update = (field, value) => stores.command.send("updateSettings", [{ [field]: value }])
+</script>
