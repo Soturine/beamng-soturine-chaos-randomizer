@@ -283,14 +283,74 @@ local function statuses()
   end
   return list
 end
+-- What each opponent is doing inside: tells a waiting car from one that cannot drive.
+M.inspected = {}
+function M.onInspected(id, text) M.inspected[id] = text end
+local function inspect(target, cars)
+  cars = cars or managed()
+  M.inspected = {}
+  local list = {}
+  for _, item in ipairs(cars) do
+    getObjectByID(item.vehicleId):queueLuaCommand([[
+      local v, route = electrics.values, nil
+      local function find(f, depth)
+        for i = 1, 60 do
+          local name, value = debug.getupvalue(f, i)
+          if not name then return end
+          if name == "currentRoute" and type(value) == "table" then route = value; return end
+          if type(value) == "function" and depth > 0 then find(value, depth - 1); if route then return end end
+        end
+      end
+      pcall(find, ai.updateGFX, 2)
+      local plan = route and route.plan or {}
+      local text = string.format("mode %s ign %s rpm %.0f gear %s thr %.2f brk %.2f park %s dmg %.0f route %s plan %s speeds %s %s",
+        tostring(ai.mode), tostring(v.ignitionLevel), v.rpm or -1, tostring(v.gear), v.throttle or -1, v.brake or -1,
+        tostring(v.parkingbrake), beamstate and beamstate.damage or -1, route and #(route.path or {}) or "none", #plan,
+        plan[1] and string.format("%.1f", plan[1].speed or -1) or "-", plan[3] and string.format("%.1f", plan[3].speed or -1) or "-")
+      obj:queueGameEngineLua(string.format("extensions.scrLiveRunner.onInspected(%d, %q)", obj:getID(), text))
+    ]])
+  end
+  pause(1)
+  for _, item in ipairs(cars) do
+    local at, near = positionOf(item.vehicleId), {}
+    for _, id in ipairs(vehicles()) do
+      if id ~= item.vehicleId then near[#near + 1] = string.format("%.0f m%s", at:distance(positionOf(id)), id == playerId() and " (player)" or "") end
+    end
+    local ahead = target and vec3(getObjectByID(item.vehicleId):getDirectionVector()):dot((vec3(target) - at):normalized())
+    list[#list + 1] = string.format("%s %.0f,%.0f faces target %.2f | others %s | %s", getObjectByID(item.vehicleId):getJBeamFilename(),
+      at.x, at.y, ahead or 0, table.concat(near, ", "), M.inspected[item.vehicleId] or "no answer")
+  end
+  return list
+end
 local function placementEnded() return not ((snapshot().spawnDirector or {}).run or {}).active end
 local function placeEvent(evidence, heading)
   if #managed() > 0 and not heading then return end
+  pause(1) -- a spectator's cars form up at the camera, which has just come back to the player
   local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = heading or "camera"})
   evidence.placement = code
   waitFor(120, placementEnded)
   evidence.placed = state.spawnDirector.lastResult
 end
+
+case("PLACE_AGAIN", "Cars placed again a few metres away do not hit each other", function(evidence)
+  evidence.inside = {}
+  local worst = 0
+  placeEvent(evidence, "camera")
+  local from, rotation = vec3(core_camera.getPosition()), quat(core_camera.getQuat())
+  local side = rotation * vec3(1, 0, 0)
+  commands.setFreeCamera(0)
+  for step, shift in ipairs({4, 8, 2}) do
+    local at = from + side * shift
+    core_camera.setPosRot(0, at.x, at.y, at.z, rotation.x, rotation.y, rotation.z, rotation.w)
+    placeEvent(evidence, "camera"); simulate(2)
+    check(evidence.placed.success, "not every car was placed")
+    local lines = inspect(nil, snapshot().spawnDirector.managed)
+    evidence.inside["shift " .. step] = lines
+    for _, line in ipairs(lines) do worst = math.max(worst, tonumber(line:match("dmg (%d+)")) or math.huge) end
+  end
+  commands.setGameCamera(0); evidence.worstDamage = worst
+  check(worst < 1000, "a car was damaged by placing it")
+end)
 
 case("AI_ROAM", "Opponents really drive, pause, resume and stop", function(evidence)
   placeEvent(evidence)
@@ -359,28 +419,21 @@ case("REPOSITION", "Positioning again stops the AI, and it starts again afterwar
   send("stopManagedAI"); pause(2)
 end)
 
--- Road nodes at increasing distance from the first opponent, on one connected road.
-local function roadAhead(distances)
-  local graph, origin = map.getMap().nodes, positionOf(snapshot().spawnDirector.managed[1].vehicleId)
-  local first = map.findClosestRoad(origin)
-  local queue, seen, cursor, found = {{first, 0}}, {[first] = true}, 1, {}
-  while queue[cursor] and #found < #distances do
-    local node, travelled = queue[cursor][1], queue[cursor][2]
-    if travelled >= distances[#found + 1] then found[#found + 1] = graph[node].pos end
-    for link in pairs(graph[node].links or {}) do
-      if not seen[link] and graph[link] then
-        seen[link] = true
-        queue[#queue + 1] = {link, travelled + graph[node].pos:distance(graph[link].pos)}
+-- Three points around a closed circuit of real roads, and its length: for every road
+-- of the map, the shortest way back to its start that does not use that road.
+local function circuit(shortest, longest)
+  local graph, origin = map.getMap().nodes, positionOf(playerId())
+  -- The game lists each road at one of its ends only.
+  local roads = {}
+  for name in pairs(graph) do roads[name] = {} end
+  for name, node in pairs(graph) do
+    for link, road in pairs(node.links or {}) do
+      if graph[link] and not road.oneWay and (road.drivability or 1) >= 0.25 then
+        local distance = node.pos:distance(graph[link].pos)
+        roads[name][link], roads[link][name] = distance, distance
       end
     end
-    cursor = cursor + 1
   end
-  return found
-end
--- Three points around a closed circuit of real roads, and its length: for every road
--- near the cars, the shortest way back to its start that does not use that road.
-local function circuit(shortest, longest)
-  local graph, origin = map.getMap().nodes, positionOf(snapshot().spawnDirector.managed[1].vehicleId)
   local function wayBack(from, to)
     local cost, previous, open = {[from] = 0}, {}, {[from] = true}
     while next(open) do
@@ -392,10 +445,9 @@ local function circuit(shortest, longest)
         while node do table.insert(path, 1, node); node = previous[node] end
         return path, cost[to]
       end
-      for link, road in pairs(graph[node].links or {}) do
-        local total = graph[link] and cost[node] + graph[node].pos:distance(graph[link].pos)
-        local direct = (node == from and link == to) or (road.drivability or 1) < 0.25 or road.oneWay
-        if total and not direct and total < longest and total < (cost[link] or math.huge) then
+      for link, distance in pairs(roads[node]) do
+        local total = cost[node] + distance
+        if not (node == from and link == to) and total < longest and total < (cost[link] or math.huge) then
           cost[link], previous[link], open[link] = total, node, true
         end
       end
@@ -404,11 +456,11 @@ local function circuit(shortest, longest)
   local best, bestScore, bestLength
   for name, node in pairs(graph) do
     local away = node.pos:distance(origin)
-    if away < 400 then
-      for link in pairs(node.links or {}) do
-        local path, length = nil, 0
-        if graph[link] then path, length = wayBack(name, link) end
-        length = path and length + node.pos:distance(graph[link].pos) or 0
+    for link, distance in pairs(roads[name]) do
+      -- Already farther than the best one: not worth the search.
+      if name < link and not (best and away + shortest >= bestScore) then
+        local path, length = wayBack(name, link)
+        length = path and length + distance or 0
         if path and length >= shortest and length <= longest and (not best or away + length < bestScore) then
           best, bestScore, bestLength = path, away + length, length
         end
@@ -431,21 +483,41 @@ local function lookAt(point)
   pause(0.5)
 end
 
-case("AI_DESTINATION", "Opponents drive to a point placed with the camera and finish in order", function(evidence)
-  -- Measured from a fresh formation: the cars may have roamed far from the player.
-  placeEvent(evidence, "camera"); commands.setFreeCamera(0)
-  local target = roadAhead({60})[1]
-  check(target, "no road near the opponents"); lookAt(target)
+-- The player drives onto a closed circuit, points the camera down the road, forms the
+-- cars there and leaves: opponents wait behind any car parked on their road. A single
+-- road would not do. There the cars must turn around on the spot and block each other.
+-- Returns the points still ahead (the first one is the confirmed destination) and the length.
+local function formOnCircuit(evidence)
+  if #managed() > 0 then send("stopManagedAI"); pause(1) end
+  placeEvent(evidence)
+  local points, length = circuit(120, 1500)
+  check(points, "no closed circuit on this map"); evidence.circuit = length
+  local home, heading = positionOf(playerId()), vec3(points[2]) - vec3(points[1])
+  local function movePlayer(to)
+    spawn.safeTeleport(getObjectByID(playerId()), vec3(to), quatFromDir(vec3(heading):normalized(), vec3(0, 0, 1))); simulate(2)
+  end
+  movePlayer(points[1])
+  table.insert(points, table.remove(points, 1))
+  commands.setFreeCamera(0); lookAt(points[1])
   check(send("placeAIDestination"), "not placed: " .. tostring(result().code)); check(send("confirmAIDestination", "snap"), "not confirmed")
-  evidence.missedBy = vec3(state.aiDirector.destination.point):distance(vec3(target))
+  evidence.missedBy = vec3(state.aiDirector.destination.point):distance(vec3(points[1]))
   check(evidence.missedBy < 15, "the marker is not where the camera looks")
-  commands.setGameCamera(0); placeEvent(evidence, "destination") -- face it, as in AI_ROUTE
+  commands.setGameCamera(0); placeEvent(evidence, "destination"); movePlayer(home)
+  check(evidence.placed.success, "not every car was placed")
   evidence.startsAt = {}
-  for index, item in ipairs(managed()) do
-    evidence.startsAt[index] = positionOf(item.vehicleId):distance(vec3(target))
+  for index, item in ipairs(snapshot().spawnDirector.managed) do
+    evidence.startsAt[index] = positionOf(item.vehicleId):distance(vec3(points[1]))
     check(evidence.startsAt[index] > 25, "a car starts at the destination")
   end
+  check(positionOf(playerId()):distance(vec3(points[3])) > 40, "the player's car is still on the road")
+  return points, length
+end
+
+case("AI_DESTINATION", "Opponents drive to a point placed with the camera and finish in order", function(evidence)
+  local target = formOnCircuit(evidence)[1]
+  evidence.inside = {before = inspect(target, snapshot().spawnDirector.managed)}
   check(send("startManagedAI", {mode = "Destination", speedKph = 40}), "refused: " .. tostring(result().code))
+  evidence.start = {code = result().code, details = result().details}
   local function finishers()
     local count = 0
     evidence.finish = {}
@@ -455,20 +527,16 @@ case("AI_DESTINATION", "Opponents drive to a point placed with the camera and fi
     end
     return count == #managed()
   end
-  simulate(90, finishers)
+  for _, seconds in ipairs({3, 5, 12}) do simulate(seconds, finishers); evidence.inside["then " .. seconds] = inspect(target) end
+  simulate(70, finishers)
   local places = {}
   for _, item in ipairs(evidence.finish) do if item.place then places[item.place] = true end end
   check(places[1], "nobody arrived"); send("stopManagedAI"); pause(1)
 end)
 
 case("AI_ROUTE", "A route with loop counts laps", function(evidence)
-  -- A closed circuit: on a single road the cars must turn around on the spot, meet
-  -- face to face and wait for each other, which says nothing about counting laps.
-  local points, length = circuit(120, 900)
-  check(points, "no closed circuit near the cars"); evidence.circuit = length
-  commands.setFreeCamera(0); lookAt(points[1])
-  check(send("placeAIDestination") and send("confirmAIDestination", "snap"), "no point to face")
-  commands.setGameCamera(0); placeEvent(evidence, "destination")
+  local points, length = formOnCircuit(evidence)
+  evidence.trace = {}
   send("editAIRoute", "clear"); commands.setFreeCamera(0)
   for index, point in ipairs(points) do
     evidence["point" .. index] = string.format("%.0f,%.0f", point.x, point.y)
@@ -477,9 +545,8 @@ case("AI_ROUTE", "A route with loop counts laps", function(evidence)
   commands.setGameCamera(0)
   check(send("startManagedAI", {mode = "Route", speedKph = 40, finishAction = "loop"}), "refused: " .. tostring(result().code))
   -- Where each car is every 10 s: tells a blocked car from one that never got its route.
-  evidence.trace = {}
   local nextTrace = simulated
-  simulate(240, function()
+  simulate(math.max(120, length / 11 * 2 * 1.6), function() -- two laps at 40 km/h, with room
     local laps = 0
     if simulated >= nextTrace then
       nextTrace = simulated + 10
@@ -498,6 +565,7 @@ case("AI_ROUTE", "A route with loop counts laps", function(evidence)
     evidence.laps = laps
     return laps >= 2
   end)
+  if evidence.laps < 2 then evidence.inside = inspect(points[1]) end
   check(evidence.laps >= 2, "no second lap"); send("stopManagedAI"); pause(1)
 end)
 

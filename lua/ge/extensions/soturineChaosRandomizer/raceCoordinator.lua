@@ -1043,7 +1043,7 @@ function M.create(ctx)
     local deps = {
       registry = runtime.managedVehicles, now = now, timeout = racePlacement.TIMEOUT,
       authorize = C.authorizeSlotPlacement,
-      place = spawnAdapter.placeVehicle,
+      place = spawnAdapter.placeAgain,
       exists = spawnAdapter.objectExists,
       position = spawnAdapter.objectCenter,
       aiUsable = function(competitor)
