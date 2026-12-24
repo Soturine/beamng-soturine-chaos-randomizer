@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases"><b>Download</b></a> ·
+  <a href="https://soturine.github.io/beamng-soturine-chaos-randomizer/">Website</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
   <a href="docs/TROUBLESHOOTING.md">Problems?</a> ·
   <a href="#how-it-is-built">How it is built</a> ·
@@ -120,7 +121,7 @@ Some of the problems it solves:
 
 How it is checked:
 
-- One command runs 501 Lua test cases, the interface tests and the package checks, and builds a ZIP that is identical byte by byte on every computer.
+- One command runs more than 500 Lua test cases, the interface tests and the package checks, and builds a ZIP that is identical byte by byte on every computer.
 - `tools/live_run.py` starts the real game without a window, with its own user folder, and drives the packaged mod through more than 20 scenarios. It has found defects that no simulated test showed.
 - Every release keeps its [test record](docs/testing/) and the [cause of each defect](docs/testing/v0.8.1/ROOT_CAUSE_REPORT.md), and says what has *not* been tried.
 

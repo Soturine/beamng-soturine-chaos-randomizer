@@ -2,7 +2,7 @@
 
 All notable changes are documented here using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 2026-12-24
 
 ### Added
 
@@ -16,6 +16,12 @@ All notable changes are documented here using [Keep a Changelog](https://keepach
 - The garage is a grid of pictures with one button per car. Everything else about a car is one press away.
 - Settings are closed sections that show their current choice. The language comes first.
 - The app adapts when you drag its size, from 300 px on.
+- Less waiting in the mod itself. Each part is read once instead of on every check, a car is checked once instead of up to eight times, races and garages are written without rewriting the backup, and the interface no longer receives the parts of every opponent. In the same test in the game, reading parts fell from 6.0 to 1.1 s and writing files from 1.5 to 0.3 s. Most of what is left is the game loading vehicles.
+- The website of the mod: <https://soturine.github.io/beamng-soturine-chaos-randomizer/>.
+
+### Fixed
+
+- The list for managing the cars on the map showed numbers instead of the names of the cars.
 
 ## [0.8.1] - 2026-12-24
 

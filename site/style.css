@@ -1,0 +1,99 @@
+/* The ground of the page is the concrete of the game's test map. */
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+  --concrete: #cfccc6;
+  --seam: #b9b5ae;
+  --ink: #241710;
+  --soft: #55473d;
+  --orange: #f36a21;
+  --ember: #3b1a10;
+  --cream: #fff3e8;
+  --pad: clamp(1.25rem, 5vw, 4.5rem);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html[lang="en"] [lang="pt"], html[lang="pt"] [lang="en"] { display: none; }
+body {
+  margin: 0; color: var(--ink); font: 400 1.125rem/1.55 Barlow, system-ui, sans-serif;
+  background: var(--concrete); overflow-x: hidden;
+}
+h1, h2, dt { font-family: "Barlow Condensed", Barlow, sans-serif; font-weight: 700; line-height: 1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.9rem, 7.4vw, 6rem); letter-spacing: -.015em; line-height: .92; }
+h2 { font-size: clamp(2rem, 3.6vw, 2.9rem); }
+p { margin: 0; max-width: 62ch; }
+a { color: inherit; }
+img { display: block; max-width: 100%; height: auto; }
+code { font: 600 .95em/1.4 Barlow, sans-serif; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem var(--pad); }
+.brand { display: flex; align-items: center; gap: .65rem; font-weight: 600; text-decoration: none; }
+.top nav { display: flex; align-items: center; gap: 1.4rem; }
+.lang { background: none; border: 0; padding: .4rem 0; text-decoration: underline; }
+
+.hero { padding: clamp(1rem, 2vw, 1.75rem) var(--pad) 0; }
+.pitch { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(16rem, 1fr); gap: 1.5rem clamp(1.5rem, 5vw, 5rem); align-items: end; }
+.pitch p { font-size: 1.25rem; line-height: 1.45; }
+
+.stage { margin-top: 1rem; }
+#car { display: block; width: min(100%, 62rem, 78vh); height: auto; margin: 0 auto; overflow: visible; }
+#car .drop { animation: drop .42s cubic-bezier(.3, 1.5, .6, 1) both; }
+@keyframes drop { from { transform: translateY(-34px); } }
+#parts { max-width: 46rem; min-height: 3.1em; margin: .5rem auto 0; text-align: center; font-weight: 600; text-wrap: balance; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1.25rem 2.25rem; margin-top: 1rem; }
+.go { font: 700 1.9rem/1 "Barlow Condensed", Barlow, sans-serif; color: #1b0b03; background: var(--orange); border: 0; border-radius: .4rem; padding: 1rem 2.2rem 1.1rem; box-shadow: 0 .4rem 0 #a8430d; }
+.go:hover { background: #ff7d36; }
+.go:active { transform: translateY(.3rem); box-shadow: 0 .1rem 0 #a8430d; }
+.level { display: grid; gap: .2rem; font-weight: 600; }
+.level input { width: 11rem; accent-color: var(--ember); }
+.plate { display: grid; justify-items: center; background: #f7f5ef; border: 3px solid var(--ink); border-radius: .55rem; padding: .3rem .9rem .4rem; }
+.plate label { font-size: .85rem; line-height: 1.2; }
+.plate input { width: 8.2ch; border: 0; background: none; color: inherit; text-align: center; text-transform: uppercase; font: 700 2.1rem/1 "Barlow Condensed", sans-serif; letter-spacing: .06em; padding: 0; }
+.plate input:focus { outline: none; }
+.plate:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.hint { margin: 1.25rem auto 0; text-align: center; font-size: 1rem; color: var(--soft); }
+
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; margin: clamp(3rem, 7vw, 5.5rem) var(--pad) 0; padding: 1.6rem clamp(1.25rem, 3vw, 2.25rem); background: var(--ember); color: var(--cream); }
+.download { font: 700 1.6rem/1 "Barlow Condensed", Barlow, sans-serif; background: var(--cream); color: var(--ember); text-decoration: none; padding: .9rem 1.5rem 1rem; border-radius: .4rem; }
+.download:hover { background: #fff; }
+.get :focus-visible, .built :focus-visible { outline-color: var(--cream); }
+
+.does { display: grid; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); gap: 2rem clamp(2rem, 7vw, 7rem); align-items: center; padding: clamp(3.5rem, 8vw, 7rem) var(--pad); }
+.list h2 { margin-top: 2.2rem; }
+.list h2:first-child { margin-top: 0; }
+.list p { margin-top: .5rem; }
+.list .aside { margin-top: 2.2rem; color: var(--soft); font-size: 1rem; }
+figure { margin: 0; }
+figcaption { margin-top: .7rem; font-size: 1rem; color: var(--soft); max-width: 48ch; }
+.app img { width: 100%; }
+
+.shots { display: grid; grid-template-columns: 829fr 505fr; gap: clamp(1rem, 2.5vw, 2rem); padding: 0 var(--pad); }
+.shots img { width: 100%; height: clamp(15rem, 41vw, 36rem); object-fit: cover; }
+
+.install { padding: clamp(3.5rem, 8vw, 7rem) var(--pad); }
+.install ol { columns: 2 24rem; column-gap: clamp(2rem, 6vw, 5rem); margin: 1.5rem 0 1.75rem; padding: 0 0 0 1.6rem; }
+.install li { break-inside: avoid; padding: 0 0 1.1rem .4rem; max-width: 54ch; }
+.install li::marker { font: 700 1.4rem/1 "Barlow Condensed", sans-serif; }
+
+.built { background: var(--ember); color: var(--cream); padding: clamp(3rem, 7vw, 6rem) var(--pad) 2.5rem; }
+.built h2 { margin-bottom: 1rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 2rem clamp(2rem, 6vw, 5rem); margin: 2.75rem 0; }
+dt { font-size: 1.55rem; }
+dd { margin: .45rem 0 0; max-width: 52ch; }
+.links { display: flex; flex-wrap: wrap; gap: .6rem 2rem; }
+.legal { margin-top: 2rem; font-size: 1rem; color: #dcc6b6; }
+
+@media (max-width: 52rem) {
+  .pitch, .does, .shots { grid-template-columns: minmax(0, 1fr); }
+  .shots img { height: auto; }
+  .brand span { display: none; }
+  .app { max-width: 27rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  #car .drop { animation: none; }
+}
