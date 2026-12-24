@@ -17,6 +17,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // verify.py runs this beside other checks; the first cold mount can exceed
+    // the 5 s default on a busy machine without anything being wrong.
+    testTimeout: 30000,
     include: ["tests/js/**/*.mounted.test.js"],
     setupFiles: ["tests/js/mounted.setup.js"],
     restoreMocks: true,

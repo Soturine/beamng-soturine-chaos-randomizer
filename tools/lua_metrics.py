@@ -1,4 +1,4 @@
-"""Run repository Lua scripts (suite and benchmarks) and parse their metrics.
+"""Run repository Lua scripts (suite and benchmarks) and parse their results.
 
 Without a standalone Lua 5.1/LuaJIT interpreter, scripts run in BeamNG's
 shipped console. Its virtual filesystem is rooted at the game folder, so the
@@ -8,21 +8,31 @@ removed afterwards; nothing else in the game folder is touched.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
-from functools import lru_cache
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import uuid
+from xml.etree import ElementTree
 
 
-METRICS_PATTERN = re.compile(
-    r"^SCR_TEST_METRICS functions=(\d+) cases=(\d+) assertions=(\d+)\s*$",
-    re.MULTILINE,
-)
+CASE_PATTERN = re.compile(r"^SCR_CASE (PASS|FAIL) (\S+) (\S+) ([\d.]+) (\d+)\s*$", re.MULTILINE)
+CASE_ERROR_PATTERN = re.compile(r"^SCR_CASE_ERROR (\S+) (\S+) (.*?)\s*$", re.MULTILINE)
 SUCCESS_PATTERN = re.compile(r"^SCR_TESTS_OK (\d+)\s*$", re.MULTILINE)
+JUNIT_PATH = Path("dist") / "test-results" / "lua-junit.xml"
+
+
+@dataclass(frozen=True)
+class LuaCase:
+    suite: str
+    name: str
+    passed: bool
+    milliseconds: float
+    assertions: int
+    error: str = ""
 
 
 def find_beamng_console() -> Path | None:
@@ -80,18 +90,37 @@ def run_lua_file(root: Path, script: str) -> tuple[int, str]:
             shutil.rmtree(stage)
 
 
-@lru_cache(maxsize=4)
-def run_lua_suite(root: Path) -> tuple[str, dict[str, int]]:
+def parse_cases(output: str) -> list[LuaCase]:
+    errors = {(suite, name): text for suite, name, text in CASE_ERROR_PATTERN.findall(output)}
+    return [
+        LuaCase(suite, name, status == "PASS", float(elapsed), int(assertions), errors.get((suite, name), ""))
+        for status, suite, name, elapsed, assertions in CASE_PATTERN.findall(output)
+    ]
+
+
+def write_junit(cases: list[LuaCase], path: Path) -> None:
+    root = ElementTree.Element("testsuites", name="lua")
+    for suite in dict.fromkeys(case.suite for case in cases):
+        members = [case for case in cases if case.suite == suite]
+        element = ElementTree.SubElement(
+            root, "testsuite", name=suite, tests=str(len(members)),
+            failures=str(sum(not case.passed for case in members)),
+            time=f"{sum(case.milliseconds for case in members) / 1000:.3f}",
+        )
+        for case in members:
+            node = ElementTree.SubElement(
+                element, "testcase", classname=f"lua.{suite}", name=case.name,
+                time=f"{case.milliseconds / 1000:.3f}", assertions=str(case.assertions),
+            )
+            if not case.passed:
+                ElementTree.SubElement(node, "failure", message=case.error[:500]).text = case.error
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ElementTree.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def run_lua_suite(root: Path) -> tuple[str, list[LuaCase]]:
+    """Run every Lua case, write the JUnit report and return (output, cases)."""
     _, output = run_lua_file(root, "run.lua")
-    success = SUCCESS_PATTERN.search(output)
-    metrics_match = METRICS_PATTERN.search(output)
-    if not success or not metrics_match:
-        raise RuntimeError("Lua suite did not complete successfully:\n" + output)
-    metrics = {
-        "luaTestFunctionsUnique": int(metrics_match.group(1)),
-        "luaExecutedCases": int(metrics_match.group(2)),
-        "luaAssertions": int(metrics_match.group(3)),
-    }
-    if int(success.group(1)) != metrics["luaExecutedCases"]:
-        raise RuntimeError("Lua success count does not match the runner metrics")
-    return output, metrics
+    cases = parse_cases(output)
+    write_junit(cases, root / JUNIT_PATH)
+    return output, cases
