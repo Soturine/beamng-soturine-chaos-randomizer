@@ -39,11 +39,14 @@ local function encodeNodeList(nodes)
   return "{" .. table.concat(values, ",") .. "}"
 end
 
--- ai.driveUsingPath{script = ...} first places the vehicle at script[1], so
--- callers start the script at the vehicle's own position.
+-- ai.driveUsingPath{script = ...} puts the front of the car at script[1], so
+-- the first point is read from the car itself when the command runs: it stays
+-- where it stands and facing the same way.
+local SCRIPT_START = "local p,d,u=vec3(obj:getFrontPosition()),vec3(obj:getDirectionVector()),vec3(obj:getDirectionVectorUp());"
+
 local function encodeScript(points)
-  if type(points) ~= "table" or #points < 2 or #points > 1024 then return nil end
-  local values = {}
+  if type(points) ~= "table" or #points < 1 or #points > 1024 then return nil end
+  local values = {"{x=p.x,y=p.y,z=p.z,dir=d,up=u}"}
   for _, point in ipairs(points) do
     local x, y, z = tonumber(point.x), tonumber(point.y), tonumber(point.z)
     if not util.isFinite(x) or not util.isFinite(y) or not util.isFinite(z) then return nil end
@@ -54,60 +57,68 @@ local function encodeScript(points)
   return "{" .. table.concat(values, ",") .. "}"
 end
 
-local function configure(vehicleId, options)
-  options = type(options) == "table" and options or {}
+local MAX_LAPS = 1000
+
+-- Everything is validated before anything is sent: a refused start must leave
+-- the vehicle exactly as it was.
+local function startCommand(vehicleId, mode, options)
+  if not MODES[mode] then
+    return nil, mode == "Scripted" and "ai_mode_scripted_unavailable" or "ai_mode_unsupported"
+  end
   local speed = util.clamp(tonumber(options.speed) or 15, 0, 120)
-  local speedMode = SPEED_MODES[options.speedMode] and options.speedMode or "limit"
+  local speedMode = quote(SPEED_MODES[options.speedMode] and options.speedMode or "limit")
   local aggression = util.clamp(tonumber(options.aggression) or 0.5, 0.3, 1)
-  local lane = options.driveInLane == false and "off" or "on"
-  local avoid = options.avoidCars == false and "off" or "on"
-  return queue(vehicleId, table.concat({
+  local lane = quote(options.driveInLane == false and "off" or "on")
+  local avoid = quote(options.avoidCars == false and "off" or "on")
+  local drive
+  if mode == "Destination" or mode == "Route" then
+    local targets = encodeNodeList(options.targets)
+    if not targets then return nil, "ai_route_invalid" end
+    drive = string.format("ai.driveUsingPath{wpTargetList=%s,driveInLane=%s,avoidCars=%s,routeSpeed=%s,"
+      .. "routeSpeedMode=%s,aggression=%s,noOfLaps=%d}", targets, lane, avoid, tostring(speed), speedMode,
+      tostring(aggression), options.loop == true and MAX_LAPS or 1)
+  elseif mode == "Recorded" then
+    local script = encodeScript(options.script)
+    if not script then return nil, "ai_recording_missing" end
+    drive = SCRIPT_START .. string.format(
+      "ai.driveUsingPath{script=%s,driveInLane=\"off\",avoidCars=%s,aggression=%s}", script, avoid, tostring(aggression))
+  elseif mode == "Chase" or mode == "Follow" or mode == "Flee" then
+    local targetId = math.floor(tonumber(options.targetVehicleId) or -1)
+    if targetId < 0 or targetId == vehicleId then return nil, "ai_target_invalid" end
+    drive = "ai.setTargetObjectID(" .. tostring(targetId) .. ");ai.setMode(" .. quote(mode:lower()) .. ")"
+  else
+    drive = mode == "Traffic" and "ai.setMode('traffic')" or "ai.setMode('random')"
+  end
+  return table.concat({
     "ai.setSpeed(" .. tostring(speed) .. ")",
-    "ai.setSpeedMode(" .. quote(speedMode) .. ")",
+    "ai.setSpeedMode(" .. speedMode .. ")",
     "ai.setAggression(" .. tostring(aggression) .. ")",
-    "ai.driveInLane(" .. quote(lane) .. ")",
-    "ai.setAvoidCars(" .. quote(avoid) .. ")",
-  }, ";"))
+    "ai.driveInLane(" .. lane .. ")",
+    "ai.setAvoidCars(" .. avoid .. ")",
+    drive,
+  }, ";")
+end
+
+local function occupancyReason(vehicleId)
+  local occupancy = apiAdapter.humanOccupancy(vehicleId)
+  if occupancy == "free" then return nil end
+  return occupancy == "occupied" and "vehicle_human_occupied" or "vehicle_occupancy_unknown"
 end
 
 local function start(vehicleId, mode, options)
-  if not MODES[mode] then
-    return false, mode == "Scripted" and "ai_mode_scripted_unavailable" or "ai_mode_unsupported"
-  end
+  local command, reason = startCommand(vehicleId, mode, type(options) == "table" and options or {})
+  if not command then return false, reason end
   -- AI never takes over a car a local player has entered (0.40 seat occupants).
-  local occupancy = apiAdapter.humanOccupancy(vehicleId)
-  if occupancy ~= "free" then
-    return false, occupancy == "occupied" and "vehicle_human_occupied" or "vehicle_occupancy_unknown"
-  end
-  options = type(options) == "table" and options or {}
-  local configured, reason = configure(vehicleId, options)
-  if not configured then return false, reason end
-  if mode == "Destination" or mode == "Route" then
-    local list = encodeNodeList(options.nodes)
-    if not list then return false, "ai_route_invalid" end
-    local laps = options.loop == true and math.max(2, math.min(1000, math.floor(tonumber(options.loopLaps) or 1000))) or 1
-    local pathArgument = options.nodesArePath == false and "wpTargetList=" or "path="
-    return queue(vehicleId, "ai.driveUsingPath{" .. pathArgument .. list .. ",driveInLane=" .. quote(options.driveInLane == false and "off" or "on") .. ",avoidCars=" .. quote(options.avoidCars == false and "off" or "on") .. ",routeSpeed=" .. tostring(util.clamp(tonumber(options.speed) or 15, 0, 120)) .. ",routeSpeedMode=" .. quote(SPEED_MODES[options.speedMode] and options.speedMode or "limit") .. ",aggression=" .. tostring(util.clamp(tonumber(options.aggression) or 0.5, 0.3, 1)) .. ",noOfLaps=" .. tostring(laps) .. "}")
-  end
-  if mode == "Chase" or mode == "Follow" or mode == "Flee" then
-    local targetId = math.floor(tonumber(options.targetVehicleId) or -1)
-    if targetId < 0 or targetId == vehicleId then return false, "ai_target_invalid" end
-    return queue(vehicleId, "ai.setTargetObjectID(" .. tostring(targetId) .. ");ai.setMode(" .. quote(mode:lower()) .. ")")
-  end
-  if mode == "Recorded" then
-    local script = encodeScript(options.script)
-    if not script then return false, "ai_recording_missing" end
-    return queue(vehicleId, "ai.driveUsingPath{script=" .. script .. ",driveInLane=\"off\",avoidCars="
-      .. quote(options.avoidCars == false and "off" or "on") .. ",aggression="
-      .. tostring(util.clamp(tonumber(options.aggression) or 0.5, 0.3, 1)) .. "}")
-  end
-  if mode == "Traffic" then return queue(vehicleId, "ai.setMode('traffic')") end
-  if mode == "Roam" then return queue(vehicleId, "ai.setMode('random')") end
-  return false, "ai_mode_unsupported"
+  local occupied = occupancyReason(vehicleId)
+  if occupied then return false, occupied end
+  return queue(vehicleId, command)
 end
 
+-- 'stop' brakes to a halt and sets the parking brake. A car someone may be
+-- driving only gets the AI switched off, which releases the controls.
 local function stop(vehicleId, disable)
-  return queue(vehicleId, disable == true and "ai.setMode('disabled')" or "ai.setMode('stop')")
+  local release = disable == true or occupancyReason(vehicleId) ~= nil
+  return queue(vehicleId, release and "ai.setMode('disabled')" or "ai.setMode('stop')")
 end
 
 local RECORDER = "soturineChaosRandomizerPathRecorder"
@@ -149,23 +160,28 @@ local function getPath(first, second)
   return ok and type(result) == "table", result
 end
 
+local function nodePosition(node)
+  if type(map) ~= "table" or type(map.getMap) ~= "function" then return nil end
+  local ok, x, y, z = pcall(function()
+    local position = map.getMap().nodes[node].pos
+    return tonumber(position.x), tonumber(position.y), tonumber(position.z)
+  end)
+  if not ok or not util.isFinite(x) or not util.isFinite(y) or not util.isFinite(z) then return nil end
+  return {x = x, y = y, z = z}
+end
+
 local function capabilities()
   local nav = type(map) == "table" and type(map.findClosestRoad) == "function" and type(map.getPath) == "function"
   local vehicleQueue = type(getObjectByID) == "function"
-  local modeReadback = vehicleQueue
-  return {
+  local result = {
     Destination = nav and vehicleQueue, Route = nav and vehicleQueue,
     Chase = vehicleQueue, Follow = vehicleQueue, Flee = vehicleQueue,
     Traffic = vehicleQueue, Roam = vehicleQueue,
     Recording = vehicleQueue, Recorded = vehicleQueue, Scripted = false,
     driveInLane = vehicleQueue,
-    ModeReadback = modeReadback,
-    modeConfirmationReason = modeReadback and nil or "mode_confirmation_unavailable",
+    ModeReadback = vehicleQueue,
     driveInLaneDefault = "explicit_per_request",
-    driveInLaneReason = vehicleQueue and nil or "Vehicle Lua command queue is unavailable.",
-    navgraphReason = nav and nil or "No reachable NavGraph API is available in this map/build.",
     scriptedReason = "Not offered: Route already drives user-placed points; a free-form scripted path is not exposed.",
-    recordedReason = vehicleQueue and nil or "Vehicle Lua command queue is unavailable.",
     supportedModes = vehicleQueue and {
       "Destination", "Route", "Recorded", "Follow", "Chase", "Flee", "Traffic", "Roam",
     } or {},
@@ -173,11 +189,17 @@ local function capabilities()
       "Follow", "Convoy", "Chase", "Flee", "Traffic", "Roam", "Swarm",
     } or {},
   }
+  if not nav then result.navgraphReason = "No reachable NavGraph API is available in this map/build." end
+  if not vehicleQueue then
+    result.modeConfirmationReason = "mode_confirmation_unavailable"
+    result.driveInLaneReason = "Vehicle Lua command queue is unavailable."
+    result.recordedReason = result.driveInLaneReason
+  end
+  return result
 end
 
 M.MODES = MODES
 M.queue = queue
-M.configure = configure
 M.start = start
 M.stop = stop
 M.recording = recording
@@ -186,6 +208,8 @@ M.targetExists = targetExists
 M.requestMode = requestMode
 M.findClosestRoad = findClosestRoad
 M.getPath = getPath
+M.nodePosition = nodePosition
+M.occupancyReason = occupancyReason
 M.capabilities = capabilities
 
 return M

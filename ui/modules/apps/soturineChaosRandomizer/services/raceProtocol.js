@@ -78,3 +78,12 @@ export const previewStatusKey = preview => {
 }
 
 export const previewFailed = preview => preview?.state === "PREVIEW_FAILED"
+
+const ACTIVE_AI_STATES = new Set(["scheduled", "confirming", "running", "paused", "recovering"])
+export const isActiveAI = vehicle => ACTIVE_AI_STATES.has(vehicle?.status)
+
+// Elapsed race time in seconds as m:ss.t
+export const aiFinishTime = seconds => {
+  const tenths = Math.max(0, Math.round((Number(seconds) || 0) * 10))
+  return `${Math.floor(tenths / 600)}:${(tenths % 600 / 10).toFixed(1).padStart(4, "0")}`
+}

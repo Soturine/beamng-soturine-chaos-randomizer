@@ -11,7 +11,8 @@ local function create()
   }
 end
 
-local function placeFromCamera(state, maximumDistance)
+-- The surface point the player is looking at; changes no state.
+local function pick(maximumDistance)
   local ok, frame = spawnAdapter.cameraFrame()
   if not ok then return false, frame end
   local distance = tonumber(maximumDistance) or 2000
@@ -21,6 +22,12 @@ local function placeFromCamera(state, maximumDistance)
   local worked, hit = pcall(Engine.castRay, vec3(frame.position.x, frame.position.y, frame.position.z), vec3(target.x, target.y, target.z), true, false)
   local point = worked and hit and spawnAdapter.xyz(hit.pt) or nil
   if not point then return false, "destination_not_found" end
+  return true, point
+end
+
+local function placeFromCamera(state, maximumDistance)
+  local ok, point = pick(maximumDistance)
+  if not ok then return false, point end
   state.active, state.confirmed, state.status = false, false, "preview"
   state.point, state.exactPoint, state.snappedPoint = point, point, nil
   state.snapDistance, state.createdAt = nil, os.time()
@@ -68,12 +75,17 @@ local function clear(state)
 end
 
 -- bindings: the probed GE render bindings shared with the Race preview.
-local function draw(state, bindings)
-  if not state.point or type(bindings) ~= "table" then return false end
+local function draw(state, bindings, routePoints)
+  if type(bindings) ~= "table" then return false end
+  for _, point in ipairs(routePoints or {}) do
+    previewRenderer.drawPoint(point, bindings, bindings.probe, 0.7, {0.1, 0.75, 1, 0.8})
+  end
+  if not state.point then return false end
   return previewRenderer.drawPoint(state.point, bindings, bindings.probe, 1.1, {1, 0.35, 0.05, 0.8})
 end
 
 M.create = create
+M.pick = pick
 M.placeFromCamera = placeFromCamera
 M.snapToNavGraph = snapToNavGraph
 M.confirm = confirm

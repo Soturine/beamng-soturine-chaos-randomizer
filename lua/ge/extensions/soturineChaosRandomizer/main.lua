@@ -61,10 +61,7 @@ local productionModules = {
   managedRegistry = require("ge/extensions/soturineChaosRandomizer/managedVehicleRegistry"),
   spawnAdapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter"),
   spawnDirector = require("ge/extensions/soturineChaosRandomizer/spawnDirector"),
-  aiAdapter = require("ge/extensions/soturineChaosRandomizer/aiAdapter"),
-  aiDirector = require("ge/extensions/soturineChaosRandomizer/aiDirector"),
-  destinationMarker = require("ge/extensions/soturineChaosRandomizer/destinationMarker"),
-  routePlanner = require("ge/extensions/soturineChaosRandomizer/routePlanner"),
+  aiCoordinator = require("ge/extensions/soturineChaosRandomizer/aiCoordinator"),
   operationContext = require("ge/extensions/soturineChaosRandomizer/runtime/operationContext"),
   domainOperations = require("ge/extensions/soturineChaosRandomizer/runtime/domainOperations"),
   energyStorageGuard = require("ge/extensions/soturineChaosRandomizer/energyStorageGuard"),
@@ -80,8 +77,6 @@ local productionModules = {
   uiCommandRouter = require("ge/extensions/soturineChaosRandomizer/uiCommandRouter"),
   uiStateProjector = require("ge/extensions/soturineChaosRandomizer/uiStateProjector"),
   uiPreferences = require("ge/extensions/soturineChaosRandomizer/uiPreferences"),
-  adaptivePolling = require("ge/extensions/soturineChaosRandomizer/adaptivePolling"),
-  aiModeConfirmation = require("ge/extensions/soturineChaosRandomizer/aiModeConfirmation"),
   cooperativeScheduler = require("ge/extensions/soturineChaosRandomizer/runtime/cooperativeScheduler"),
   stabilityLimits = require("ge/extensions/soturineChaosRandomizer/runtime/stabilityLimits"),
   safetyGate = require("ge/extensions/soturineChaosRandomizer/safetyGate"),
@@ -143,9 +138,6 @@ local runtime = {
   spawnDirector = {preview = nil, run = nil, lastResult = nil, sequence = 0},
   racePreview = nil,
   raceAttempts = productionModules.raceAttemptCoordinator.create(),
-  aiDirector = productionModules.aiDirector.create(32),
-  destination = productionModules.destinationMarker.create(),
-  aiRoute = productionModules.routePlanner.create(16),
   uiMode = "expanded",
   uiPublisher = productionModules.uiPublisher.create(),
   uiSequence = productionModules.uiProtocol.createSequence(),
@@ -632,20 +624,7 @@ local function publicState()
       lastResult = util.deepCopy(runtime.spawnDirector.lastResult),
       managed = productionModules.managedRegistry.list(runtime.managedVehicles),
     },
-    aiDirector = {
-      capabilities = productionModules.aiAdapter.capabilities(),
-      vehicles = productionModules.aiDirector.list(runtime.aiDirector),
-      destination = util.deepCopy(runtime.destination),
-      route = util.deepCopy(runtime.aiRoute),
-      recording = {
-        status = runtime.aiRecording and runtime.aiRecording.status or "idle",
-        points = runtime.aiRecording and runtime.aiRecording.pointCount or 0,
-        duration = runtime.aiRecording and runtime.aiRecording.duration or nil,
-        reason = runtime.aiRecording and runtime.aiRecording.reason or nil,
-      },
-      diagnostics = runtime.uiMode == "collapsed" and {}
-        or {count = #(runtime.aiDirector.diagnostics or {})},
-    },
+    aiDirector = production.ai.publicState(),
     performance = production.publicPerformance(),
     locks = {
       summary = vehicleDNALocks.summary(lockProfile),
@@ -6990,11 +6969,9 @@ end
 local function onClientEndMission()
   if runtime.stress and runtime.stress.active then cancelDeveloperStressInternal("map_changed") end
   cancelOperation("map_changed", "Operation cancelled because the map changed")
-  productionModules.destinationMarker.clear(runtime.destination)
-  productionModules.routePlanner.clear(runtime.aiRoute)
-  runtime.racePreviewRequest, runtime.racePreview = nil, nil
+  runtime.racePreviewRequest, runtime.racePreview, runtime.previewLiveAnchor = nil, nil, nil
   if runtime.spawnDirector.run then runtime.spawnDirector.run.active = false end
-  production.controlManagedAI("reset")
+  production.ai.clear()
 end
 
 local function onModStateChanged(modData)
@@ -7107,7 +7084,7 @@ function production.clearManagedRaceVehicles(reason, lineup)
           reason = type(ownerOrReason) == "string" and ownerOrReason or "race_cleanup_ownership_unproven",
         }
       else
-        productionModules.aiAdapter.stop(entry.vehicleId, true)
+        production.ai.release(entry.vehicleId)
         local deleted, deleteReason = productionModules.spawnAdapter.deleteVehicle(entry.vehicleId)
         if deleted or deleteReason == "vehicle_missing" then
           result.removed[#result.removed + 1] = entry.vehicleId
@@ -7300,8 +7277,7 @@ production.generationPreviewContext = function(options, lineup, playerOk, player
     safetyMargin = lineup.settings.safetyMargin,
     columns = math.max(1, math.ceil(math.sqrt(#lineup.competitors))),
     headingMode = options.headingMode or "camera",
-    destination = runtime.destination.active and runtime.destination.confirmed
-      and util.deepCopy(runtime.destination.point) or nil,
+    destination = production.ai.confirmedDestination(),
     minimumObjectDistance = 3,
     interval = 0.25,
   }, productionModules.spawnAdapter.raycastGround, occupied)
@@ -7803,8 +7779,7 @@ production.planFormation = function(options)
     }
   end
   if options.headingMode == "destination" then
-    options.destination = runtime.destination.active and runtime.destination.confirmed
-      and util.deepCopy(runtime.destination.point) or nil
+    options.destination = production.ai.confirmedDestination()
   else options.destination = nil end
   local frame, frameReason = productionModules.raceFormationFrame.resolve(
     productionModules.spawnAdapter, options, frameLineup
@@ -7901,14 +7876,19 @@ function production.previewLineupSpawn(options)
 end
 
 -- Minimal Race diff for preview transitions; never the full application state.
-production.publishPreviewState = function()
-  runtime.previewStateDirty = false
+-- Partial Race update: only the given sections are rebuilt and sent.
+production.publishRace = function(sections)
   local envelope = productionModules.uiStateProjector.diff(
-    runtime.uiSequence, "race", {racePreview = productionModules.racePreview.public(runtime.racePreview) or false},
-    {"racePreview"}, {operationId = runtime.state.operationId}, adapter.clock()
+    runtime.uiSequence, "race", sections, util.sortedKeys(sections),
+    {operationId = runtime.state.operationId}, adapter.clock()
   )
   adapter.emit("SoturineChaosRandomizerStateDiff", envelope, true)
   productionModules.uiPublisher.note(runtime.uiPublisher, "partial", production.payloadBytes(envelope), adapter.clock())
+end
+
+production.publishPreviewState = function()
+  runtime.previewStateDirty = false
+  production.publishRace({racePreview = productionModules.racePreview.public(runtime.racePreview) or false})
 end
 
 function production.startLineupSpawn(options)
@@ -8446,7 +8426,7 @@ function production.removeManagedVehicle(handle)
   if not authorized then
     setResult(false, authorizationReason, "Managed removal lacks local cleanup authority"); publishState(); return false
   end
-  productionModules.aiAdapter.stop(entry.vehicleId, true)
+  production.ai.release(entry.vehicleId)
   local deleted, reason = productionModules.spawnAdapter.deleteVehicle(entry.vehicleId)
   if not deleted and reason ~= "vehicle_missing" then
     setResult(false, reason, "Managed vehicle could not be removed"); publishState(); return false
@@ -8560,561 +8540,10 @@ function production.respawnManagedVehicle(handle)
   return true
 end
 
-function production.placeAIDestination()
-  local ok, result = productionModules.destinationMarker.placeFromCamera(runtime.destination, 2000)
-  if ok then productionModules.destinationMarker.snapToNavGraph(runtime.destination, productionModules.aiAdapter) end
-  setResult(ok, ok and "ai_destination_preview" or result, ok and "AI destination preview placed; confirm exact or NavGraph-snapped point" or "AI destination could not be placed")
-  publishState()
-  return ok
-end
-
-function production.confirmAIDestination(mode)
-  local ok, result = productionModules.destinationMarker.confirm(runtime.destination, mode)
-  setResult(ok, ok and "ai_destination_confirmed" or result,
-    ok and "AI destination confirmed" or "AI destination confirmation failed")
-  publishState()
-  return ok
-end
-
-function production.clearAIDestination()
-  productionModules.destinationMarker.clear(runtime.destination); publishState(); return true
-end
-
-function production.addAIRoutePoint()
-  local ok, result = productionModules.destinationMarker.placeFromCamera(runtime.destination, 2000)
-  if not ok then setResult(false, result, "Route point could not be placed"); publishState(); return false end
-  local added, reason = productionModules.routePlanner.addPoint(runtime.aiRoute, result)
-  if not added then setResult(false, reason, "Route point was rejected"); publishState(); return false end
-  setResult(true, "ai_route_point_added", "Route point added", {count = #runtime.aiRoute.points})
-  publishState()
-  return true
-end
-
-function production.editAIRoute(action)
-  local methods = {
-    remove = productionModules.routePlanner.removeLast,
-    clear = productionModules.routePlanner.clear,
-    reverse = productionModules.routePlanner.reverse,
-  }
-  local method = methods[action]
-  if not method then return false end
-  local ok, reason = method(runtime.aiRoute)
-  setResult(ok, ok and "ai_route_updated" or reason, ok and "AI route updated" or "AI route could not be updated", {action = action})
-  publishState()
-  return ok
-end
-
-function production.startManagedAI(options)
-  options = type(options) == "table" and util.deepCopy(options) or {}
-  options.speed = tonumber(options.speed) or (tonumber(options.speedKph)
-    and tonumber(options.speedKph) / 3.6) or nil
-  local lineup = runtime.lineup.current
-  if lineup and lineup.active == true then
-    setResult(false, "race_formation_not_ready", "Race AI cannot start while opponents are still being generated.")
-    publishState()
-    return false
-  end
-  -- Slots are independent: any AI-usable opponent can start while failed or
-  -- skipped slots are reported, never used to block the others.
-  if lineup and productionModules.raceManager.summary(lineup).aiReady == 0 then
-    setResult(false, "race_no_ai_ready_competitors", "No opponent is ready for AI. Fix generation or placement first.")
-    publishState()
-    return false
-  end
-  if #(runtime.managedVehicles.order or {}) == 0 then
-    setResult(false, "race_no_managed_vehicles", "No managed race cars are available. Place cars first.")
-    publishState()
-    return false
-  end
-  local mode = options.mode or "Destination"
-  local capabilities = productionModules.aiAdapter.capabilities()
-  if capabilities[mode] ~= true then
-    local reason = (mode == "Destination" or mode == "Route") and capabilities.navgraphReason
-      or (mode == "Recorded" and capabilities.recordedReason) or capabilities.scriptedReason
-    setResult(false, "ai_mode_unavailable", reason or "AI mode unavailable in this build")
-    publishState()
-    return false
-  end
-  local selected
-  if type(options.handles) == "table" and #options.handles > 0 then
-    selected = options.handles
-  elseif lineup then
-    local ordered = {}
-    for _, competitor in ipairs(lineup.competitors or {}) do
-      if competitor.managedHandle then ordered[#ordered + 1] = competitor end
-    end
-    table.sort(ordered, function(left, right)
-      local leftPosition = tonumber(left.position) or tonumber(left.index) or 0
-      local rightPosition = tonumber(right.position) or tonumber(right.index) or 0
-      return leftPosition == rightPosition and tostring(left.id) < tostring(right.id)
-        or leftPosition < rightPosition
-    end)
-    selected = {}
-    for _, competitor in ipairs(ordered) do selected[#selected + 1] = competitor.managedHandle end
-  else selected = runtime.managedVehicles.order end
-  local started, failures = 0, {}
-  for order, handle in ipairs(selected) do
-    local managed, managedReason = productionModules.managedRegistry.readyEntry(runtime.managedVehicles, handle)
-    local lineupCompetitor
-    for _, competitor in ipairs(lineup and lineup.competitors or {}) do
-      if competitor.managedHandle == handle then lineupCompetitor = competitor; break end
-    end
-    if managed and lineupCompetitor then
-      local eligible, eligibilityReason = productionModules.raceManager.aiEligibility(
-        lineupCompetitor, true, capabilities[mode] == true
-      )
-      if not eligible then managed, managedReason = nil, eligibilityReason end
-    end
-    if managed then
-      local currentOptions = util.deepCopy(options)
-      local currentMode = mode
-      if options.preset == "Swarm" then
-        local swarmModes = {"Follow", "Chase", "Flee", "Roam", "Traffic"}
-        currentMode = swarmModes[(order - 1) % #swarmModes + 1]
-      end
-      currentOptions.targetGeneration = managed.targetGeneration
-      currentOptions.delay = (tonumber(options.delay) or 0) + (order - 1) * (tonumber(options.stagger) or 0)
-      if currentMode == "Destination" then
-        local okPos, origin = productionModules.spawnAdapter.objectPosition(managed.vehicleId)
-        if okPos and runtime.destination.active and runtime.destination.confirmed then
-          local route, reason = productionModules.routePlanner.destinationRoute(productionModules.aiAdapter, origin, runtime.destination.point, coverageLimits.DEFAULTS.maxAIRouteNodes)
-          if route then currentOptions.nodes, currentOptions.destination, currentOptions.nodesArePath = route.nodes, util.deepCopy(runtime.destination.point), true
-          else failures[#failures + 1] = {handle = handle, reason = reason} end
-        else failures[#failures + 1] = {handle = handle, reason = "ai_destination_missing"} end
-      elseif currentMode == "Route" then
-        local okPos, origin = productionModules.spawnAdapter.objectPosition(managed.vehicleId)
-        local route, reason
-        if okPos then
-          route, reason = productionModules.routePlanner.routeThrough(
-            productionModules.aiAdapter, origin, runtime.aiRoute.points,
-            coverageLimits.DEFAULTS.maxAIRouteNodes, options.loop == true
-          )
-        else reason = "vehicle_position_unavailable" end
-        if route then
-          currentOptions.nodes, currentOptions.destination, currentOptions.nodesArePath = route.nodes, route.destination, true
-        else failures[#failures + 1] = {handle = handle, reason = reason or "route_points_missing"} end
-      elseif currentMode == "Recorded" then
-        local recorded = runtime.aiRecording
-        local okPos, origin = productionModules.spawnAdapter.objectPosition(managed.vehicleId)
-        if not (recorded and recorded.status == "ready") then
-          failures[#failures + 1] = {handle = handle, reason = "ai_recording_missing"}
-        elseif not okPos then
-          failures[#failures + 1] = {handle = handle, reason = "vehicle_position_unavailable"}
-        else
-          -- driveUsingPath places the car at script[1]; starting at its own
-          -- position keeps every opponent in its slot instead of stacking them.
-          local script = {{x = origin.x, y = origin.y, z = origin.z}}
-          for _, point in ipairs(recorded.points) do script[#script + 1] = point end
-          local last = recorded.points[#recorded.points]
-          currentOptions.script, currentOptions.destination = script, {x = last.x, y = last.y, z = last.z}
-        end
-      elseif currentMode == "Chase" or currentMode == "Follow" or currentMode == "Flee" then
-        local targetId = math.floor(tonumber(options.targetVehicleId) or -1)
-        if options.preset == "Convoy" then
-          local previousHandle = selected[order - 1]
-          local previousManaged = previousHandle and runtime.managedVehicles.entries[previousHandle]
-          targetId = previousManaged and previousManaged.vehicleId
-            or math.floor(tonumber(options.targetVehicleId) or -1)
-        end
-        local targetOk, targetReason = productionModules.aiAdapter.targetExists(targetId)
-        if not targetOk or targetId == managed.vehicleId then
-          failures[#failures + 1] = {handle = handle, reason = targetReason or "ai_target_invalid"}
-          currentOptions.targetVehicleId = nil
-        else currentOptions.targetVehicleId = targetId end
-      end
-      local routeReady = ((currentMode ~= "Destination" and currentMode ~= "Route") or currentOptions.nodes)
-        and (currentMode ~= "Recorded" or currentOptions.script)
-      local targetReady = (currentMode ~= "Chase" and currentMode ~= "Follow" and currentMode ~= "Flee")
-        or currentOptions.targetVehicleId
-      if routeReady and targetReady then
-        local entry, reason = productionModules.aiDirector.assign(runtime.aiDirector, handle,
-          managed.vehicleId, currentMode, currentOptions, adapter.clock())
-        if entry then
-          productionModules.managedRegistry.setAIState(runtime.managedVehicles, handle,
-            managed.targetGeneration, {status = "scheduled", mode = currentMode})
-          if lineup then
-            for _, competitor in ipairs(lineup.competitors or {}) do
-              if competitor.managedHandle == handle then
-                competitor.aiState = "SCHEDULED"
-                competitor.aiReady = true
-                competitor.aiCommandDispatched = false
-                competitor.aiDispatch = {
-                  vehicleId = managed.vehicleId,
-                  slotId = competitor.slotId or tostring(competitor.index),
-                  behaviorRequested = currentMode,
-                  targetVehicleId = currentOptions.targetVehicleId,
-                  aiCommand = currentMode,
-                  dispatchResult = "SCHEDULED",
-                  readbackState = "PENDING",
-                }
-                break
-              end
-            end
-          end
-          runtime.aiDirector.polling = runtime.aiDirector.polling or productionModules.adaptivePolling.create({
-            fastInterval = 0.1, slowInterval = 1.0, stableThreshold = 3,
-          }, adapter.clock())
-          productionModules.adaptivePolling.wake(runtime.aiDirector.polling, adapter.clock())
-          started = started + 1
-        else failures[#failures + 1] = {handle = handle, reason = reason} end
-      end
-    else failures[#failures + 1] = {handle = handle, reason = managedReason} end
-  end
-  if lineup then
-    for _, failure in ipairs(failures) do
-      for _, competitor in ipairs(lineup.competitors or {}) do
-        if competitor.managedHandle == failure.handle then
-          competitor.aiState = "REJECTED"
-          competitor.aiReady = false
-          competitor.aiCommandDispatched = false
-          competitor.aiDispatch = util.shallowMerge(competitor.aiDispatch or {}, {
-            vehicleId = competitor.currentVehicleId,
-            slotId = competitor.slotId or tostring(competitor.index),
-            behaviorRequested = mode,
-            dispatchResult = "REJECTED",
-            readbackState = "NOT_STARTED",
-            failureReason = failure.reason,
-          })
-          break
-        end
-      end
-    end
-  end
-  local resultCode = started > 0 and #failures > 0 and "ai_director_scheduled_partial"
-    or started > 0 and "ai_director_scheduled" or "ai_director_failed"
-  setResult(started > 0, resultCode,
-    started > 0 and "AI Director scheduled managed vehicles"
-      or "Managed race cars could not start. Check Drive details and NavGraph availability.",
-    {requested = #selected, started = started, failed = #failures, failures = failures})
-  publishState()
-  return started > 0
-end
-
-function production.startAIQuickPreset(name)
-  local presets = {
-    Follow = {mode = "Follow", speed = 14, aggression = 0.45, avoidCars = true},
-    Convoy = {mode = "Follow", preset = "Convoy", speed = 13, aggression = 0.4,
-      avoidCars = true, stagger = 0.25},
-    Chase = {mode = "Chase", speed = 22, aggression = 0.75, avoidCars = true},
-    Flee = {mode = "Flee", speed = 22, aggression = 0.65, avoidCars = true},
-    Traffic = {mode = "Traffic", speed = 15, aggression = 0.45, avoidCars = true},
-    Roam = {mode = "Roam", speed = 16, aggression = 0.5, avoidCars = true},
-    Swarm = {mode = "Chase", preset = "Swarm", speed = 18, aggression = 0.55,
-      avoidCars = true, stagger = 0.15},
-  }
-  local options = presets[name]
-  if not options then
-    setResult(false, "ai_quick_preset_invalid", "The selected AI preset is unavailable")
-    publishState()
-    return false
-  end
-  if options.mode == "Follow" or options.mode == "Chase" or options.mode == "Flee" then
-    local lineup = runtime.lineup.current
-    local playerVehicleId = lineup and tonumber(lineup.playerVehicleId or lineup.playerParticipantVehicleId)
-    local playerOk = playerVehicleId ~= nil
-    if not playerOk then playerOk, playerVehicleId = adapter.getCurrentVehicleId() end
-    if not playerOk or type(playerVehicleId) ~= "number" then
-      setResult(false, "ai_quick_preset_target_missing",
-        "This AI preset needs an active local player vehicle")
-      publishState()
-      return false
-    end
-    options.targetVehicleId = playerVehicleId
-  end
-  return production.startManagedAI(options)
-end
-
-function production.controlManagedAI(action)
-  local affected, controlReason = productionModules.aiDirector.controlAll(
-    runtime.aiDirector, action, adapter.clock(),
-    function(vehicleId, disable) return productionModules.aiAdapter.stop(vehicleId, disable) end
-  )
-  if controlReason then
-    setResult(false, controlReason, "AI Director control was rejected"); publishState(); return false
-  end
-  for _, handle in ipairs(runtime.aiDirector.order) do
-    local entry = runtime.aiDirector.entries[handle]
-    if entry then
-      local managed = runtime.managedVehicles.entries[handle]
-      if managed then productionModules.managedRegistry.setAIState(runtime.managedVehicles, handle, managed.targetGeneration, {status = entry.status, reason = entry.reason, mode = entry.mode}) end
-    end
-  end
-  if action == "stop" or action == "reset" then productionModules.destinationMarker.clear(runtime.destination) end
-  if action == "reset" then productionModules.routePlanner.clear(runtime.aiRoute) end
-  if runtime.aiDirector.polling then
-    if action == "stop" or action == "reset" then productionModules.adaptivePolling.stop(runtime.aiDirector.polling)
-    else productionModules.adaptivePolling.wake(runtime.aiDirector.polling, adapter.clock()) end
-  end
-  if affected == 0 then return true end
-  setResult(true, "ai_" .. action, "AI Director " .. action .. " applied", {affected = affected})
-  publishState()
-  return true
-end
-
--- The local player drives a route on their own vehicle; "Recorded" replays it
--- on Race opponents. States: idle -> recording -> processing -> ready|failed.
-function production.setAIRecording(enabled)
-  local recording = runtime.aiRecording or {status = "idle", sequence = 0}
-  runtime.aiRecording = recording
-  local function finish(ok, code, message)
-    setResult(ok, code, message); publishState(); return ok
-  end
-  if enabled == true then
-    if recording.status == "recording" then return true end
-    local okId, vehicleId = adapter.getCurrentVehicleId()
-    if not okId or type(vehicleId) ~= "number" then
-      return finish(false, "no_active_vehicle", "Enter a vehicle to record a route")
-    end
-    if adapter.isPlayerCharacter(vehicleId) then
-      return finish(false, "player_on_foot", "Enter a vehicle to record a route")
-    end
-    local ok, reason = productionModules.aiAdapter.recording(vehicleId, true)
-    if not ok then return finish(false, reason, "Route recording could not start") end
-    runtime.aiRecording = {
-      status = "recording", vehicleId = vehicleId, sequence = (recording.sequence or 0) + 1,
-      startedAt = adapter.clock(),
-    }
-    return finish(true, "ai_recording_started", "Recording your route")
-  end
-  if recording.status ~= "recording" then return true end
-  local requestId = "path:" .. tostring(recording.sequence)
-  local ok, reason = productionModules.aiAdapter.recording(recording.vehicleId, false, requestId)
-  if not ok then
-    recording.status, recording.reason = "failed", reason
-    return finish(false, reason, "Route recording could not be stopped")
-  end
-  recording.status, recording.requestId = "processing", requestId
-  return finish(true, "ai_recording_processing", "Reading the recorded route")
-end
-
--- Reply from the Vehicle Lua path recorder. Only the pending request from the
--- recording vehicle is accepted; every point must be finite.
-production.onRecordedPath = function(payload)
-  local recording = runtime.aiRecording
-  if type(payload) ~= "table" or not recording or recording.status ~= "processing"
-    or payload.requestId ~= recording.requestId or tonumber(payload.vehicleId) ~= recording.vehicleId
-  then return false end
-  local points = {}
-  for _, point in ipairs(type(payload.points) == "table" and payload.points or {}) do
-    local x, y, z = tonumber(point.x), tonumber(point.y), tonumber(point.z)
-    if not (util.isFinite(x) and util.isFinite(y) and util.isFinite(z)) then points = {}; break end
-    points[#points + 1] = {x = x, y = y, z = z, v = util.isFinite(tonumber(point.v)) and tonumber(point.v) or nil}
-  end
-  if not productionModules.aiAdapter.encodeScript(points) then
-    recording.status, recording.reason, recording.points = "failed", "ai_recording_too_short", nil
-    setResult(false, "ai_recording_too_short", "The recorded route is too short or invalid; drive a little further")
-  else
-    local last = payload.points[#payload.points]
-    recording.status, recording.reason, recording.points = "ready", nil, points
-    recording.pointCount, recording.duration = #points, util.isFinite(tonumber(last.t)) and tonumber(last.t) or nil
-    setResult(true, "ai_recording_ready", "Recorded route ready for Race opponents", {points = #points})
-  end
-  publishState()
-  return true
-end
-
-function production.processAIDirector()
-  local now = adapter.clock()
-  runtime.aiDirector.polling = runtime.aiDirector.polling or productionModules.adaptivePolling.create({
-    fastInterval = 0.1, slowInterval = 1.0, stableThreshold = 3,
-  }, now)
-  if not productionModules.adaptivePolling.due(runtime.aiDirector.polling, now) then return false end
-  local handles, seen, hasActive = {}, {}, false
-  for _, handle in ipairs(runtime.aiDirector.order) do
-    local entry = runtime.aiDirector.entries[handle]
-    if entry and (entry.status == "scheduled" or entry.status == "confirming") then
-      hasActive = true
-      if entry.status == "confirming" or now >= entry.startAt then
-        handles[#handles + 1], seen[handle] = handle, true
-      end
-    elseif entry and entry.status == "running" then hasActive = true end
-  end
-  local total = #(runtime.aiDirector.order or {})
-  local batch = total > 0 and math.max(1, math.ceil(total / 4)) or 0
-  runtime.aiDirector.pollCursor = tonumber(runtime.aiDirector.pollCursor) or 0
-  for _ = 1, batch do
-    runtime.aiDirector.pollCursor = runtime.aiDirector.pollCursor % math.max(1, total) + 1
-    local handle = runtime.aiDirector.order[runtime.aiDirector.pollCursor]
-    local entry = handle and runtime.aiDirector.entries[handle]
-    if entry and entry.status == "running" and not seen[handle] then
-      handles[#handles + 1], seen[handle] = handle, true
-    end
-  end
-  local changed = false
-  for _, handle in ipairs(handles) do
-    local entry = runtime.aiDirector.entries[handle]
-    local statusBefore = entry and entry.status
-    if entry and entry.status == "scheduled" and now >= entry.startAt then
-      local managed, managedReason = productionModules.managedRegistry.readyEntry(
-        runtime.managedVehicles, handle, entry.targetGeneration
-      )
-      local ok, reason = false, managedReason
-      if managed then ok, reason = productionModules.aiAdapter.start(entry.vehicleId, entry.mode, entry.options) end
-      entry.lastAttemptAt = now
-      entry.dispatchResult = ok and "QUEUED" or "REJECTED"
-      entry.dispatchFailureReason = ok and nil or reason
-      if ok then
-        entry.startedAt, entry.lastProgressAt = now, now
-        runtime.aiModeProbeSequence = (runtime.aiModeProbeSequence or 0) + 1
-        entry.modeProbeRequestId = handle .. ":" .. tostring(runtime.aiModeProbeSequence)
-        if productionModules.aiAdapter.requestMode(entry.vehicleId, entry.modeProbeRequestId) then
-          entry.modeConfirmation = productionModules.aiModeConfirmation.create(
-            entry.vehicleId, entry.targetGeneration, entry.mode, now, 3
-          )
-          entry.modeConfirmation.method = "vehicle_lua_probe"
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "confirming", "mode_confirmation_pending")
-        else
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "running", "mode_confirmation_unavailable")
-          productionModules.aiDirector.log(runtime.aiDirector, "mode_confirmation_unavailable", {
-            handle = handle, vehicleId = entry.vehicleId, mode = entry.mode,
-          })
-        end
-      else
-        productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "failed", reason)
-      end
-    elseif entry and entry.status == "confirming" then
-      local managed = productionModules.managedRegistry.readyEntry(
-        runtime.managedVehicles, handle, entry.targetGeneration
-      )
-      if not managed then
-        if entry.modeConfirmation then productionModules.aiModeConfirmation.destroyed(entry.modeConfirmation) end
-        productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "failed", "vehicle_destroyed")
-      else
-        local probe = runtime.aiModeProbes and runtime.aiModeProbes[entry.vehicleId]
-        local observedMode = probe and probe.requestId == entry.modeProbeRequestId and probe.mode or nil
-        local confirmation = productionModules.aiModeConfirmation.observe(
-          entry.modeConfirmation, observedMode, now, entry.targetGeneration
-        )
-        if confirmation == "confirmed" then
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "running", "mode_confirmed")
-        elseif confirmation == "timeout" then
-          -- No reply is unknown, not failure: the command was accepted and
-          -- movement monitoring still applies, but nothing is claimed confirmed.
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "running", "mode_confirmation_unavailable")
-        elseif confirmation == "mismatch" or confirmation == "stale" then
-          productionModules.aiAdapter.stop(entry.vehicleId, false)
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "failed", "ai_mode_" .. confirmation)
-        end
-      end
-    elseif entry and entry.status == "running" then
-      local managed, managedReason = productionModules.managedRegistry.readyEntry(
-        runtime.managedVehicles, handle, entry.targetGeneration
-      )
-      local okPos, position = productionModules.spawnAdapter.objectPosition(entry.vehicleId)
-      local okSpeed, speed = productionModules.spawnAdapter.objectSpeed(entry.vehicleId)
-      local targetMissing = false
-      if (entry.mode == "Chase" or entry.mode == "Follow") and entry.options.targetVehicleId then
-        targetMissing = not productionModules.aiAdapter.targetExists(entry.options.targetVehicleId)
-      end
-      local distance
-      if okPos and entry.options.destination then
-        local dx, dy, dz = position.x - entry.options.destination.x, position.y - entry.options.destination.y, position.z - entry.options.destination.z
-        distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-      end
-      local event, reason = productionModules.aiDirector.observe(runtime.aiDirector, handle, {
-        vehicleMissing = managed == nil or not okPos,
-        targetMissing = targetMissing,
-        distance = distance,
-        speed = okSpeed and speed or nil,
-        finalPointReached = true,
-      }, now)
-      if event == "arrived" then
-        if entry.finishAction == "disable" then productionModules.aiAdapter.stop(entry.vehicleId, true)
-        elseif entry.finishAction ~= "keep" and entry.finishAction ~= "loop" then productionModules.aiAdapter.stop(entry.vehicleId, false) end
-        productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "arrived", reason)
-      elseif event == "timeout" or event == "stopped" then
-        productionModules.aiAdapter.stop(entry.vehicleId, false)
-        productionModules.aiDirector.setStatus(runtime.aiDirector, handle, event, reason or managedReason)
-      elseif event == "stuck" then
-        local action = reason
-        local recovered = false
-        if action == "replan" and (entry.mode == "Destination" or entry.mode == "Route")
-          and okPos and entry.options.destination
-        then
-          local allowed = productionModules.aiDirector.requestReplan(runtime.aiDirector, handle)
-          if allowed then
-            local route = productionModules.routePlanner.destinationRoute(
-              productionModules.aiAdapter, position, entry.options.destination,
-              coverageLimits.DEFAULTS.maxAIRouteNodes
-            )
-            if route then
-              entry.options.nodes = route.nodes
-              recovered = productionModules.aiAdapter.start(entry.vehicleId, entry.mode, entry.options) == true
-            end
-          end
-        elseif action == "reset" then
-          productionModules.aiAdapter.stop(entry.vehicleId, true)
-          entry.startAt = now + 0.25
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "scheduled", "stuck_reset")
-          recovered = true
-        elseif action == "respawn" then
-          recovered = production.respawnManagedVehicle(handle) == true
-        elseif action == "dnf" then
-          productionModules.aiAdapter.stop(entry.vehicleId, false)
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "dnf", "stuck_dnf")
-          if runtime.lineup.current then
-            for _, competitor in ipairs(runtime.lineup.current.competitors or {}) do
-              if competitor.managedHandle == handle then competitor.raceStatus = "DNF"; break end
-            end
-          end
-          recovered = true
-        elseif action == "none" then
-          productionModules.aiDirector.log(runtime.aiDirector, "ai_stuck_observed", {handle = handle, action = "none"})
-          recovered = true
-        end
-        if recovered and entry.status == "running" then
-          productionModules.aiDirector.log(runtime.aiDirector, "ai_stuck_recovery", {handle = handle, action = action, replans = entry.replanCount})
-        elseif not recovered and entry.status == "running" then
-          productionModules.aiDirector.setStatus(runtime.aiDirector, handle, "stuck", action or "stuck_timeout")
-        end
-      end
-    end
-    local managed = runtime.managedVehicles.entries[handle]
-    if entry and managed then
-      productionModules.managedRegistry.setAIState(runtime.managedVehicles, handle, managed.targetGeneration, {
-        status = entry.status, reason = entry.reason, mode = entry.mode,
-        distance = entry.distanceToDestination, replans = entry.replanCount,
-        modeConfirmation = entry.modeConfirmation and entry.modeConfirmation.status or nil,
-      })
-      if runtime.lineup.current then
-        for _, competitor in ipairs(runtime.lineup.current.competitors or {}) do
-          if competitor.managedHandle == handle then
-            competitor.aiState = string.upper(tostring(entry.status or "UNKNOWN"))
-            competitor.aiCommandDispatched = entry.dispatchResult == "QUEUED"
-            local modeConfirmed = entry.reason == "mode_confirmed"
-              or entry.modeConfirmation and entry.modeConfirmation.status == "confirmed"
-            local motionObserved = tonumber(entry.speed) and tonumber(entry.speed) >= 0.5
-            competitor.aiReady = competitor.placementReady == true and competitor.drivable == true
-              and entry.status ~= "failed" and entry.status ~= "dnf"
-            if motionObserved then
-              competitor.drivable = true
-              competitor.drivabilityState = "MOTION_OBSERVED"
-            end
-            competitor.aiDispatch = util.shallowMerge(competitor.aiDispatch or {}, {
-              vehicleId = entry.vehicleId,
-              slotId = competitor.slotId or tostring(competitor.index),
-              behaviorRequested = entry.mode,
-              targetVehicleId = entry.options and entry.options.targetVehicleId,
-              aiCommand = entry.mode,
-              dispatchResult = entry.dispatchResult or "PENDING",
-              readbackState = modeConfirmed and "CONFIRMED"
-                or motionObserved and "MOTION_CONFIRMED"
-                or entry.reason == "mode_confirmation_unavailable" and "UNAVAILABLE"
-                or string.upper(tostring(entry.status or "UNKNOWN")),
-              failureReason = entry.dispatchFailureReason
-                or entry.status == "failed" and entry.reason or nil,
-            })
-            break
-          end
-        end
-      end
-    end
-    if entry and entry.status ~= statusBefore then changed = true end
-  end
-  if hasActive then productionModules.adaptivePolling.observed(runtime.aiDirector.polling, now, changed)
-  else productionModules.adaptivePolling.stop(runtime.aiDirector.polling) end
-  return true
-end
+production.ai = productionModules.aiCoordinator.create({
+  runtime = runtime, adapter = adapter, setResult = setResult, publishState = publishState,
+  publishRace = production.publishRace, respawnManagedVehicle = production.respawnManagedVehicle,
+})
 
 startStressIteration = function()
   local stress = runtime.stress
@@ -9255,18 +8684,6 @@ production.resumeEngineFluidContinuation = function(active, continuation)
   else
     completeChaos(active)
   end
-end
-
--- Reply from aiAdapter.requestMode, sent by Vehicle Lua with its own ID.
-production.onAIModeProbe = function(vehicleId, requestId, mode)
-  vehicleId = tonumber(vehicleId)
-  if not vehicleId or type(requestId) ~= "string" or type(mode) ~= "string" then return false end
-  runtime.aiModeProbes = runtime.aiModeProbes or {}
-  runtime.aiModeProbes[vehicleId] = {requestId = requestId, mode = mode}
-  if runtime.aiDirector and runtime.aiDirector.polling then
-    productionModules.adaptivePolling.wake(runtime.aiDirector.polling, adapter.clock())
-  end
-  return true
 end
 
 production.onFluidProbe = function(evidence)
@@ -9456,8 +8873,8 @@ production.onPreRender = function()
       end
     end
   end
-  if runtime.destination.point then
-    productionModules.destinationMarker.draw(runtime.destination, deps or production.previewBindings())
+  if runtime.destination.point or #runtime.aiRoute.points > 0 then
+    production.ai.draw(deps or production.previewBindings())
   end
   productionModules.performanceMetrics.record(runtime.performanceTelemetry, "preview",
     math.max(0, (adapter.clock() - previewStarted) * 1000))
@@ -9592,7 +9009,7 @@ local function onUpdate(dtReal, dtSim, dtRaw)
     runtime.performanceTelemetry, "spawnDirector", math.max(0, (adapter.clock() - spawnDirectorStarted) * 1000)
   )
   local aiDirectorStarted = adapter.clock()
-  production.processAIDirector()
+  production.ai.update()
   productionModules.performanceMetrics.record(
     runtime.performanceTelemetry, "aiDirector", math.max(0, (adapter.clock() - aiDirectorStarted) * 1000)
   )
@@ -9809,18 +9226,18 @@ M.cancelLineupSpawn = production.cancelLineupSpawn
 M.removeManagedVehicle = production.removeManagedVehicle
 M.respawnManagedVehicle = production.respawnManagedVehicle
 M.focusManagedVehicle = production.focusManagedVehicle
-M.placeAIDestination = production.placeAIDestination
-M.confirmAIDestination = production.confirmAIDestination
-M.clearAIDestination = production.clearAIDestination
-M.addAIRoutePoint = production.addAIRoutePoint
-M.editAIRoute = production.editAIRoute
-M.startManagedAI = production.startManagedAI
-M.startAIQuickPreset = production.startAIQuickPreset
-M.pauseManagedAI = function() return production.controlManagedAI("pause") end
-M.resumeManagedAI = function() return production.controlManagedAI("resume") end
-M.stopManagedAI = function() return production.controlManagedAI("stop") end
-M.resetManagedAI = function() return production.controlManagedAI("reset") end
-M.setAIRecording = production.setAIRecording
+M.placeAIDestination = production.ai.placeAIDestination
+M.confirmAIDestination = production.ai.confirmAIDestination
+M.clearAIDestination = production.ai.clearAIDestination
+M.addAIRoutePoint = production.ai.addAIRoutePoint
+M.editAIRoute = production.ai.editAIRoute
+M.startManagedAI = production.ai.startManagedAI
+M.startAIQuickPreset = production.ai.startAIQuickPreset
+M.pauseManagedAI = function() return production.ai.controlManagedAI("pause") end
+M.resumeManagedAI = function() return production.ai.controlManagedAI("resume") end
+M.stopManagedAI = function() return production.ai.controlManagedAI("stop") end
+M.resetManagedAI = function() return production.ai.controlManagedAI("reset") end
+M.setAIRecording = production.ai.setAIRecording
 M.saveVehicleDNA = saveVehicleDNA
 M.setVehicleDNAPage = setVehicleDNAPage
 M.deleteVehicleDNA = deleteVehicleDNA
@@ -9914,18 +9331,18 @@ production.uiCommandHandlers = {
   removeManagedVehicle = production.removeManagedVehicle,
   respawnManagedVehicle = production.respawnManagedVehicle,
   focusManagedVehicle = production.focusManagedVehicle,
-  placeAIDestination = production.placeAIDestination,
-  confirmAIDestination = production.confirmAIDestination,
-  clearAIDestination = production.clearAIDestination,
-  addAIRoutePoint = production.addAIRoutePoint,
-  editAIRoute = production.editAIRoute,
-  startManagedAI = production.startManagedAI,
-  startAIQuickPreset = production.startAIQuickPreset,
-  pauseManagedAI = function() return production.controlManagedAI("pause") end,
-  resumeManagedAI = function() return production.controlManagedAI("resume") end,
-  stopManagedAI = function() return production.controlManagedAI("stop") end,
-  resetManagedAI = function() return production.controlManagedAI("reset") end,
-  setAIRecording = production.setAIRecording,
+  placeAIDestination = production.ai.placeAIDestination,
+  confirmAIDestination = production.ai.confirmAIDestination,
+  clearAIDestination = production.ai.clearAIDestination,
+  addAIRoutePoint = production.ai.addAIRoutePoint,
+  editAIRoute = production.ai.editAIRoute,
+  startManagedAI = production.ai.startManagedAI,
+  startAIQuickPreset = production.ai.startAIQuickPreset,
+  pauseManagedAI = function() return production.ai.controlManagedAI("pause") end,
+  resumeManagedAI = function() return production.ai.controlManagedAI("resume") end,
+  stopManagedAI = function() return production.ai.controlManagedAI("stop") end,
+  resetManagedAI = function() return production.ai.controlManagedAI("reset") end,
+  setAIRecording = production.ai.setAIRecording,
 }
 
 M.dispatchUICommand = function(envelope)
@@ -9942,8 +9359,9 @@ M.onVehicleSpawned = onVehicleSpawned
 M.onVehicleSwitched = onVehicleSwitched
 M.onVehicleDestroyed = onVehicleDestroyed
 M.onFluidProbe = production.onFluidProbe
-M.onAIModeProbe = production.onAIModeProbe
-M.onRecordedPath = production.onRecordedPath
+M.onAIModeProbe = production.ai.onAIModeProbe
+M.onRecordedPath = production.ai.onRecordedPath
+M.onAiRouteDone = production.ai.onAiRouteDone
 M.onClientEndMission = onClientEndMission
 M.onModActivated = onModStateChanged
 M.onModDeactivated = onModStateChanged
@@ -9957,9 +9375,7 @@ M.onExtensionUnloaded = function()
   runtime.active = nil
   runtime.racePreviewRequest, runtime.racePreview = nil, nil
   if runtime.spawnDirector.run then runtime.spawnDirector.run.active = false end
-  productionModules.destinationMarker.clear(runtime.destination)
-  productionModules.routePlanner.clear(runtime.aiRoute)
-  production.controlManagedAI("reset")
+  production.ai.clear()
   runtime.uiCommandRouter = nil
   productionModules.cooperativeScheduler.clear(runtime.cooperativeScheduler)
   runtime.uiSequence = productionModules.uiProtocol.createSequence()

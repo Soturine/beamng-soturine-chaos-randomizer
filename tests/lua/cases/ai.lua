@@ -5,6 +5,7 @@ local assert = S.assert
 local destinationMarker = S.destinationMarker
 local equal = S.equal
 local loadVehicleExtension = S.loadVehicleExtension
+local managedVehicleRegistry = S.managedVehicleRegistry
 local near = S.near
 local p1 = S.p1
 local pipelineHarness = S.pipelineHarness
@@ -12,7 +13,9 @@ local raceManager = S.raceManager
 local routePlanner = S.routePlanner
 local spawnApiAdapter = S.spawnApiAdapter
 local truthy = S.truthy
+local withAIWorld = S.withAIWorld
 local withWorld040 = S.withWorld040
+local pathProgress = require("ge/extensions/soturineChaosRandomizer/pathProgress")
 
 local tests = {}
 
@@ -21,17 +24,21 @@ tests.v060_navgraph_routes_and_ai_bounds = function()
     findClosestRoad = function(position) return true, position.x < 5 and "start" or "finish" end,
     getPath = function(first, second) return true, {first, "middle", second} end,
   }
-  local route = assert(routePlanner.destinationRoute(fake, {x = 0, y = 0, z = 0}, {x = 10, y = 0, z = 0}, 10))
-  equal(route.kind, "NavGraph")
-  equal(#route.nodes, 3)
-  local noRoute, reason = routePlanner.destinationRoute({findClosestRoad = fake.findClosestRoad, getPath = function() return false end},
-    {x = 0, y = 0, z = 0}, {x = 10, y = 0, z = 0}, 10)
+  fake.nodePosition = function(node) return ({start = {x = 0, y = 0, z = 0}, middle = {x = 5, y = 0, z = 0},
+    finish = {x = 10, y = 0, z = 0}})[node] end
+  local origin, goal = {x = 0, y = 0, z = 0}, {x = 10, y = 0, z = 0}
+  local route = assert(routePlanner.plan(fake, origin, {goal}))
+  equal(#route.targets, 1); equal(route.targets[1], "finish"); equal(#route.positions, 3)
+  local noRoute, reason = routePlanner.plan({findClosestRoad = fake.findClosestRoad,
+    nodePosition = fake.nodePosition, getPath = function() return false end}, origin, {goal})
   equal(noRoute, nil); equal(reason, "navgraph_route_unreachable")
+  local tooLong, limitReason = routePlanner.plan(fake, origin, {goal}, {maximum = 2})
+  equal(tooLong, nil); equal(limitReason, "navgraph_route_limit")
   local director = aiDirector.create(1)
   local entry = assert(aiDirector.assign(director, "one", 1, "Destination", {delay = 2, arrivalRadius = 5}, 10))
   equal(entry.startAt, 12)
-  local rejected, limitReason = aiDirector.assign(director, "two", 2, "Traffic", {}, 10)
-  equal(rejected, nil); equal(limitReason, "ai_vehicle_limit")
+  local rejected, vehicleLimit = aiDirector.assign(director, "two", 2, "Traffic", {}, 10)
+  equal(rejected, nil); equal(vehicleLimit, "ai_vehicle_limit")
   local staggered = aiDirector.create(3)
   local first = assert(aiDirector.assign(staggered, "first", 11, "Traffic", {delay = 0}, 5))
   local second = assert(aiDirector.assign(staggered, "second", 12, "Traffic", {delay = 0.4}, 5))
@@ -42,7 +49,7 @@ tests.v060_navgraph_routes_and_ai_bounds = function()
   aiDirector.setStatus(staggered, "second", "running", "fixture")
   aiDirector.setStatus(staggered, "third", "running", "fixture")
   local stoppedIds = {}
-  local stopped = aiDirector.controlAll(staggered, "stop", 6, function(vehicleId) stoppedIds[vehicleId] = true end)
+  local stopped = aiDirector.controlAll(staggered, "stop", 6, function(entry) stoppedIds[entry.vehicleId] = true end)
   equal(stopped, 3)
   truthy(stoppedIds[11] and stoppedIds[12] and stoppedIds[13])
   equal(staggered.entries.first.status, "stopped")
@@ -68,16 +75,6 @@ tests.v060_route_editor_ai_progress_and_isolation = function()
   equal(#routeState.points, 1)
   truthy(routePlanner.clear(routeState))
   equal(#routeState.points, 0)
-
-  local fake = {
-    findClosestRoad = function(position) return true, "n" .. tostring(position.x), nil end,
-    getPath = function(first, second) return true, {first, second} end,
-  }
-  local loopRoute = assert(routePlanner.routeThrough(fake, {x = 0, y = 0, z = 0}, {
-    {x = 1, y = 0, z = 0}, {x = 2, y = 0, z = 0},
-  }, 20, true))
-  truthy(#loopRoute.nodes >= 3)
-  equal(loopRoute.points[1].x, loopRoute.points[#loopRoute.points].x)
 
   local director = aiDirector.create(2)
   local arrival = assert(aiDirector.assign(director, "arrival", 10, "Destination", {
@@ -259,21 +256,29 @@ end
 
 tests.v040_recorded_playback_starts_each_car_from_its_own_position = function()
   local world = {drivers = {[0] = 1}}
-  local origin = {x = 100, y = 50, z = 3}
   withWorld040(world, function()
     local missing, reason = aiAdapter.start(12, "Recorded", {})
     equal(missing, false); equal(reason, "ai_recording_missing")
     truthy(aiAdapter.start(12, "Recorded", {
-      script = {origin, {x = 110, y = 50, z = 3, v = 8}, {x = 120, y = 52, z = 3, v = 9}},
+      script = {{x = 110, y = 50, z = 3, v = 8}, {x = 120, y = 52, z = 3, v = 9}},
       aggression = 0.6,
     }))
   end)
   local driven
   local vehicleChunk = assert(loadstring(world.commands[#world.commands].command))
-  setfenv(vehicleChunk, {ai = {driveUsingPath = function(arguments) driven = arguments end}})
+  local function vector(value) return {x = value.x, y = value.y, z = value.z} end
+  local noop = function() end
+  setfenv(vehicleChunk, {
+    vec3 = vector, ai = {driveUsingPath = function(arguments) driven = arguments end, setSpeed = noop,
+      setSpeedMode = noop, setAggression = noop, driveInLane = noop, setAvoidCars = noop},
+    obj = {getFrontPosition = function() return {x = 102, y = 50, z = 3} end,
+      getDirectionVector = function() return {x = 1, y = 0, z = 0} end,
+      getDirectionVectorUp = function() return {x = 0, y = 0, z = 1} end},
+  })
   vehicleChunk()
+  -- The engine puts the car's front at script[1] facing dir: its own pose.
   equal(#driven.script, 3)
-  equal(driven.script[1].x, 100); equal(driven.script[1].v, nil)
+  equal(driven.script[1].x, 102); equal(driven.script[1].dir.x, 1); equal(driven.script[1].v, nil)
   equal(driven.script[3].v, 9)
   equal(driven.driveInLane, "off"); equal(driven.aggression, 0.6)
 end
@@ -322,6 +327,261 @@ tests.v080_destination_is_placed_where_the_camera_looks = function()
   core_camera, Engine, vec3 = saved.core_camera, saved.Engine, saved.vec3
   truthy(ok, tostring(point)); near(point.y, 13.333, 0.01); near(point.z, 0, 1e-6)
   equal(frame.forward.z, 0); equal(frame.right.x, 1)
+end
+
+tests.v080_progress_only_moves_forward_along_the_path = function()
+  local square = {{x = 0, y = 0, z = 0}, {x = 100, y = 0, z = 0}, {x = 100, y = 100, z = 0}, {x = 0, y = 100, z = 0}}
+  local lap = pathProgress.create(square, true)
+  near(lap.length, 400)
+  -- Standing at the start of a circuit is not standing at its end.
+  equal(pathProgress.advance(lap, square[1]), false); equal(lap.laps, 0); equal(lap.distance, 0)
+  for lapNumber = 1, 2 do
+    for _, at in ipairs({{50, 0}, {100, 20}, {100, 90}, {50, 100}, {0, 90}, {0, 40}, {5, 0}}) do
+      pathProgress.advance(lap, {x = at[1], y = at[2], z = 0})
+    end
+    equal(lap.laps, lapNumber)
+  end
+  local before = lap.distance
+  equal(pathProgress.advance(lap, {x = 0, y = 0, z = 0}), false, "driving back is not progress")
+  equal(lap.distance, before)
+  equal(pathProgress.advance(lap, {x = 40, y = -300, z = 0}), false, "far from the path is not progress")
+end
+
+tests.v080_a_refused_ai_start_sends_nothing = function()
+  withAIWorld(1, function(world)
+    for _, case in ipairs({
+      {"Route", {}, "ai_route_invalid"}, {"Recorded", {}, "ai_recording_missing"},
+      {"Chase", {targetVehicleId = 10}, "ai_target_invalid"}, {"Unknown", {}, "ai_mode_unsupported"},
+    }) do
+      local ok, reason = aiAdapter.start(10, case[1], case[2])
+      equal(ok, false); equal(reason, case[3])
+    end
+    world.player = 10
+    local ok, reason = aiAdapter.start(10, "Roam", {})
+    equal(ok, false); equal(reason, "vehicle_human_occupied")
+    equal(#world.cars[10].commands, 0)
+    local capabilities = aiAdapter.capabilities()
+    equal(capabilities.navgraphReason, nil); equal(capabilities.recordedReason, nil)
+    equal(capabilities.modeConfirmationReason, nil)
+  end)
+end
+
+local function destinationAt(world, x, y)
+  world.runtime.destination.exactPoint = {x = x, y = y or 0, z = 0}
+  truthy(world.ai.confirmAIDestination("exact"))
+end
+
+tests.v080_destination_runs_from_dispatch_to_arrival = function()
+  withAIWorld(2, function(world)
+    destinationAt(world, 200)
+    truthy(world.ai.startManagedAI({mode = "Destination", speedKph = 72, stagger = 0.5}))
+    equal(world.status(10), "scheduled")
+    world.step(3)
+    equal(world.status(10), "running"); equal(world.entry(10).reason, "mode_confirmed")
+    equal(world.cars[10].drive.wpTargetList[1], "n200"); equal(world.cars[10].setSpeed, 20)
+    equal(world.cars[11].started, 0, "staggered start")
+    world.step(5)
+    equal(world.cars[11].started, 1)
+    equal(world.published[#world.published].aiDirector.vehicles[1].status, "running")
+    world.drive(10, 100); equal(world.status(10), "running")
+    truthy(world.entry(10).routeProgress > 0.4)
+    world.cars[10].x = 199; truthy(world.cars[10].routeDone()); world.step(12)
+    equal(world.status(10), "arrived"); equal(world.entry(10).finishPosition, 1)
+    equal(world.cars[10].ai.mode, "stop")
+    local public = world.published[#world.published].aiDirector.vehicles[1]
+    equal(public.status, "arrived"); equal(public.name, "NPC 10")
+    -- Without the engine hook, stopping at the destination still counts.
+    world.drive(11, 198, 0)
+    equal(world.status(11), "arrived"); equal(world.entry(11).finishPosition, 2)
+  end)
+end
+
+tests.v080_route_loop_closes_and_counts_laps = function()
+  withAIWorld(1, function(world)
+    for _, x in ipairs({0, 100, 300}) do truthy(routePlanner.addPoint(world.runtime.aiRoute, {x = x, y = 0, z = 0})) end
+    -- The UI only sends finishAction; it must reach the vehicle as a real loop.
+    truthy(world.ai.startManagedAI({mode = "Route", finishAction = "loop", timeout = 600}))
+    world.step(3)
+    local car = world.cars[10]
+    equal(table.concat(car.drive.wpTargetList, ","), "n0,n100,n300,n0")
+    truthy(car.laps > 1, "the vehicle AI only laps a closed list")
+    for _, x in ipairs({50, 150, 250, 300, 200, 100, 5, 30}) do world.drive(10, x) end
+    equal(world.entry(10).laps, 1)
+    -- A loop has no deadline.
+    world.runtime.time.simulationTime = world.runtime.time.simulationTime + 5000
+    world.step(12)
+    equal(world.status(10), "running")
+  end)
+end
+
+tests.v080_route_resume_keeps_only_the_waypoints_ahead = function()
+  withAIWorld(1, function(world)
+    for _, x in ipairs({50, 150, 300}) do truthy(routePlanner.addPoint(world.runtime.aiRoute, {x = x, y = 0, z = 0})) end
+    truthy(world.ai.startManagedAI({mode = "Route"}))
+    world.step(3); world.drive(10, 40); world.drive(10, 100)
+    truthy(world.ai.controlManagedAI("pause")); equal(world.status(10), "paused")
+    world.step(2); equal(world.cars[10].ai.mode, "stop")
+    truthy(world.ai.controlManagedAI("resume")); world.step(3)
+    equal(world.status(10), "running")
+    equal(table.concat(world.cars[10].drive.wpTargetList, ","), "n150,n300")
+  end)
+end
+
+local function recordCircuit(world)
+  world.cars[1].x = 0
+  truthy(world.ai.setAIRecording(true)); truthy(world.ai.setAIRecording(false))
+  truthy(world.ai.onRecordedPath({requestId = "path:1", vehicleId = 1, points = {
+    {x = 0, y = 0, z = 0, t = 0, v = 1}, {x = 100, y = 0, z = 0, t = 5, v = 20},
+    {x = 100, y = 100, z = 0, t = 10, v = 20}, {x = 0, y = 100, z = 0, t = 15, v = 20},
+    {x = 0, y = 10, z = 0, t = 20, v = 20}}}))
+  equal(world.runtime.aiRecording.status, "ready")
+  world.cars[1].commands = {}
+end
+
+tests.v080_recorded_circuit_is_not_finished_at_its_start = function()
+  withAIWorld(1, function(world)
+    recordCircuit(world)
+    world.cars[10].x, world.cars[10].y = 0, 5
+    truthy(world.ai.startManagedAI({mode = "Recorded"}))
+    world.step(30)
+    equal(world.status(10), "running", "slow at the start line is not an arrival")
+    local car = world.cars[10]
+    near(car.x, 0, 1e-6, "playback must not move the car")
+    equal(car.drive.script[2].x, 100, "points behind the grid slot are skipped")
+    -- Pause in the third leg: resuming must not send the car back to the start.
+    world.drive(10, 98); car.y = 95; world.step(12); world.drive(10, 40)
+    world.ai.controlManagedAI("pause"); world.step(2)
+    world.ai.controlManagedAI("resume"); world.step(3)
+    near(car.x, 40, 1e-6); equal(car.drive.script[2].x, 0); equal(car.drive.script[2].y, 100)
+    car.routeDone(); world.step(12)
+    equal(world.status(10), "arrived")
+    -- Looping a circuit starts the whole recording again.
+    car.x, car.y = 0, 5
+    truthy(world.ai.startManagedAI({mode = "Recorded", finishAction = "loop"})); world.step(3)
+    local starts = car.started
+    car.routeDone(); world.step(12)
+    equal(car.started, starts + 1); equal(world.status(10), "running"); equal(world.entry(10).laps, 1)
+  end)
+end
+
+tests.v080_paused_game_never_expires_ai_deadlines = function()
+  withAIWorld(1, function(world)
+    truthy(world.ai.startManagedAI({mode = "Roam", recoveryWhenStuck = true, stuckAction = "dnf", stuckTimeout = 3}))
+    world.step(1)
+    world.paused = true
+    for _ = 1, 200 do world.ai.update() end
+    equal(world.status(10), "confirming", "an unanswered probe waits while paused")
+    world.paused = false; world.step(3)
+    equal(world.status(10), "running")
+    -- Open-ended modes do not stop after ten minutes.
+    world.cars[10].speed = 10
+    world.runtime.time.simulationTime = 5000; world.step(12)
+    equal(world.status(10), "running")
+    world.cars[10].speed = 0; world.step(60)
+    equal(world.status(10), "dnf")
+  end)
+end
+
+tests.v080_a_human_taking_the_wheel_ends_the_ai = function()
+  withAIWorld(2, function(world)
+    truthy(world.ai.startManagedAI({mode = "Roam"})); world.step(6)
+    equal(world.status(10), "running")
+    world.player = 10; world.step(30)
+    equal(world.status(10), "released"); equal(world.cars[10].ai.mode, "disabled")
+    equal(world.status(11), "running")
+    world.cars[10].commands = {}
+    truthy(world.ai.controlManagedAI("stop"))
+    equal(#world.cars[10].commands, 0, "stop never brakes the player's car"); world.step(2)
+    equal(world.cars[11].ai.mode, "stop")
+    truthy(not world.ai.controlManagedAI("pause")); equal(world.last().code, "ai_no_vehicle_to_pause")
+    -- An occupied car is reported, not driven.
+    truthy(world.ai.startManagedAI({mode = "Roam"}))
+    equal(world.last().code, "ai_director_scheduled_partial")
+    equal(world.last().details.failures[1].reason, "vehicle_human_occupied")
+  end)
+end
+
+tests.v080_stuck_actions_do_what_the_ui_offers = function()
+  local function stuckAfter(world, action)
+    truthy(world.ai.startManagedAI({mode = "Roam", recoveryWhenStuck = true, stuckAction = action, stuckTimeout = 3}))
+    world.step(60)
+  end
+  withAIWorld(1, function(world)
+    stuckAfter(world, "stop")
+    equal(world.status(10), "stuck"); equal(world.cars[10].ai.mode, "stop")
+  end)
+  withAIWorld(1, function(world)
+    -- A respawn replaces the vehicle; the AI must continue on the new one.
+    world.onRespawn = function(handle)
+      local registry = world.runtime.managedVehicles
+      managedVehicleRegistry.rebind(registry, handle, 10, 20)
+      world.cars[10] = nil; world.addCar(20, 0).speed = 10
+      managedVehicleRegistry.markReady(registry, handle, registry.entries[handle].targetGeneration,
+        {targetConfirmed = true, validated = true})
+      return true
+    end
+    stuckAfter(world, "respawn")
+    equal(#world.respawns, 1); equal(world.status(20), "running")
+    equal(world.cars[20].ai.mode, "random")
+  end)
+end
+
+tests.v080_chase_family_stops_when_its_target_is_gone = function()
+  for _, mode in ipairs({"Chase", "Follow", "Flee"}) do
+    withAIWorld(1, function(world)
+      truthy(not world.ai.startManagedAI({mode = mode, targetVehicleId = 77}))
+      equal(world.last().details.failures[1].reason, "ai_target_missing")
+      truthy(not world.ai.startManagedAI({mode = mode, targetVehicleId = 10}))
+      equal(world.last().details.failures[1].reason, "ai_target_invalid")
+      truthy(world.ai.startManagedAI({mode = mode, targetVehicleId = 1})); world.step(3)
+      equal(world.cars[10].target, 1); equal(world.status(10), "running")
+      world.cars[1] = nil; world.step(12)
+      local status, reason = world.status(10)
+      equal(status, "stopped"); equal(reason, "ai_target_removed")
+    end)
+  end
+end
+
+tests.v080_convoy_follows_the_last_car_that_really_started = function()
+  withAIWorld(3, function(world)
+    world.runtime.managedVehicles.entries[world.runtime.managedVehicles.order[2]].status = "loading"
+    truthy(world.ai.startAIQuickPreset("Convoy")); world.step(10)
+    equal(world.cars[10].target, 1); equal(world.cars[12].target, 10)
+    equal(world.last().details.started, 2)
+  end)
+end
+
+tests.v080_map_change_forgets_everything_placed_on_the_old_map = function()
+  withAIWorld(1, function(world)
+    recordCircuit(world); destinationAt(world, 100)
+    truthy(routePlanner.addPoint(world.runtime.aiRoute, {x = 1, y = 0, z = 0}))
+    truthy(world.ai.startManagedAI({mode = "Recorded"})); world.step(3)
+    world.ai.clear()
+    local state = world.ai.publicState()
+    equal(state.recording.status, "idle"); equal(state.destination.status, "empty")
+    equal(#state.route.points, 0); equal(#state.vehicles, 0)
+    truthy(not world.ai.startManagedAI({mode = "Recorded"}))
+    equal(world.last().details.failures[1].reason, "ai_recording_missing")
+    -- A recorder that never answers frees the button.
+    truthy(world.ai.setAIRecording(true)); truthy(world.ai.setAIRecording(false))
+    world.cars[1].silent = true; world.step(60)
+    equal(world.ai.publicState().recording.status, "failed"); equal(world.last().code, "ai_recording_timeout")
+    truthy(world.ai.setAIRecording(true))
+  end)
+end
+
+tests.v080_late_route_done_belongs_to_the_replaced_command = function()
+  withAIWorld(1, function(world)
+    destinationAt(world, 300)
+    truthy(world.ai.startManagedAI({mode = "Destination"})); world.step(3)
+    truthy(world.ai.startManagedAI({mode = "Destination"}))
+    equal(world.ai.onAiRouteDone(10), false, "scheduled again: the old path cannot finish the new one")
+    equal(world.ai.onAiRouteDone(999), false)
+    world.cars[10].silent = true; world.step(1)
+    equal(world.status(10), "confirming"); equal(world.ai.onAiRouteDone(10), false)
+    world.cars[10].silent = false; world.step(3)
+    equal(world.status(10), "running"); equal(world.ai.onAiRouteDone(10), true)
+  end)
 end
 
 return tests

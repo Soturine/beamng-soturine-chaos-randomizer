@@ -70,27 +70,18 @@ import DetailsPanel from "../common/DetailsPanel.vue"
 const stores = useStores()
 const core = stores.core.state
 const layout = stores.uiLayout.state
-const { t, has } = stores.i18n
+const { t, has, resultLabel } = stores.i18n
 const result = computed(() => core.lastResult || {})
 const details = computed(() => result.value.details || {})
 const coverage = computed(() => details.value.coverage || null)
 const planning = computed(() => details.value.planning || details.value.stagingPreview?.planning || null)
 const hasDetails = computed(() => Boolean(result.value.code))
 const open = computed(() => hasDetails.value && layout.details[layout.activeTab] === true)
-const outcomeLabel = computed(() => {
-  const code = details.value.terminalOutcome || result.value.code
-  const key = `result.${code}`
-  return t(has(key) ? key : "result.unknown")
-})
+const outcomeLabel = computed(() =>
+  resultLabel(details.value.terminalOutcome || result.value.code, result.value.success))
 const resultCode = computed(() => details.value.failure?.code || result.value.code || "unknown")
-const actionLabel = computed(() => {
-  const key = `result.${result.value.code}`
-  return t(has(key) ? key : "result.unknown")
-})
-const humanMessage = computed(() => {
-  const key = `result.${resultCode.value}`
-  return t(has(key) ? key : "result.unknown")
-})
+const actionLabel = computed(() => resultLabel(result.value.code, result.value.success))
+const humanMessage = computed(() => resultLabel(resultCode.value, result.value.success))
 const operationId = computed(() => details.value.operationId || core.lifecycle?.operationId)
 const generation = computed(() => details.value.generation ?? core.lifecycle?.operationGeneration)
 const preset = computed(() => details.value.preset || stores.race.state.lineup?.current?.preset)

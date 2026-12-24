@@ -675,10 +675,37 @@ describe("mounted Runtime UI", () => {
     await start.findAll("button").find(item => item.text() === "Start event").trigger("click")
     expect(command.calls.at(-1)).toEqual(["startAIQuickPreset", ["Swarm"]])
     stores.applyDiff("core", { busy: false, lastResult: { success: true, code: "ai_director_scheduled_partial",
-      details: { requested: 3, started: 2, failed: 1 } } })
+      details: { requested: 3, started: 2, failed: 1, failures: [{ handle: "h3", reason: "vehicle_human_occupied" }] } } })
     await settle()
     expect(wrapper.find(".scr-panel").text()).toContain("2/3 NPCs started")
     expect(wrapper.find(".scr-panel").text()).toContain("1 could not start")
+    expect(wrapper.find(".scr-panel").text()).toContain("A player is in this vehicle")
+    wrapper.unmount()
+  })
+  it("follows opponents from the start line to their finishing order", async () => {
+    const { wrapper, stores } = mountShell()
+    stores.uiLayout.setTab("race")
+    stores.uiLayout.state.raceStep = "start"
+    const publish = async vehicles => {
+      stores.applyDiff("race", { aiDirector: { vehicles } })
+      await settle()
+      return wrapper.find(".scr-panel")
+    }
+    // An empty Lua list arrives as an object.
+    expect((await publish({})).find(".scr-managed-ai").exists()).toBe(false)
+    let panel = await publish([
+      { handle: "a", name: "Pessima", status: "running", progress: 0.42, laps: 1 },
+      { handle: "b", name: "Covet", status: "arrived", finishPosition: 1, elapsed: 83.26, progress: 1 },
+      { handle: "c", name: "Bolide", status: "released" },
+    ])
+    const rows = panel.findAll(".scr-managed-ai article").map(item => item.text())
+    expect(rows[0]).toBe("CovetArrived · Position 1 · 1:23.3")
+    expect(rows[1]).toBe("PessimaRunning · Lap 2")
+    expect(rows[2]).toBe("BolideA player took over")
+    expect(panel.findAll('[role="progressbar"]').map(item => item.attributes("aria-valuenow"))).toEqual(["42"])
+    expect(panel.text()).toContain("Pause all")
+    panel = await publish([{ handle: "b", name: "Covet", status: "arrived", finishPosition: 1, elapsed: 83.26 }])
+    expect(panel.text()).not.toContain("Pause all")
     wrapper.unmount()
   })
   it("keeps compact Events actionable before and after lineup placement", async () => {
@@ -719,7 +746,7 @@ describe("mounted Runtime UI", () => {
       lastResult: { success: false, code: "future_backend_failure_code", details: {} },
     })
     await settle()
-    expect(wrapper.find(".scr-global-status").text()).toContain("additional details")
+    expect(wrapper.find(".scr-global-status").text()).toContain("did not complete")
     expect(wrapper.text()).not.toContain("future_backend_failure_code")
     wrapper.unmount()
   })

@@ -165,6 +165,10 @@ class StaticValidationTests(unittest.TestCase):
                 self.assertFalse(any(re.search(r"<[^>]+>", value) for value in catalog.values()))
                 self.assertIn("race.competitors.one", catalog)
                 self.assertIn("race.competitors.other", catalog)
+        # Every result the backend names literally must explain itself to the player.
+        for source in sorted((ROOT / "lua/ge/extensions/soturineChaosRandomizer").rglob("*.lua")):
+            codes = re.findall(r'setResult\(\s*(?:true|false|ok)\s*,\s*"([a-z_0-9]+)"', source.read_text(encoding="utf-8"))
+            self.assertEqual([code for code in sorted(set(codes)) if f"result.{code}" not in en], [], source.name)
         service = (APP / "services/i18n.js").read_text(encoding="utf-8")
         self.assertIn('messages["en-US"][key] ?? humanizeKey(key)', service)
         self.assertIn("humanizeKey", service)

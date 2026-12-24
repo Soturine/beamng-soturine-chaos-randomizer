@@ -19,17 +19,15 @@ import { useStores } from "../../stores/index.js"
 defineEmits(["details"])
 const stores = useStores()
 const core = stores.core.state
-const { t, has } = stores.i18n
+const { t, resultLabel } = stores.i18n
 const status = computed(() => stores.status.current(stores.uiLayout.state.activeTab, core.progress?.operationId))
 const hasDetails = computed(() => {
   if (!core.lastResult?.code) return false
   const resultOperation = core.lastResult.details?.operationId || null
   return !status.value?.operationId || !resultOperation || status.value.operationId === resultOperation
 })
-const statusLabel = computed(() => {
-  const key = `result.${status.value?.code || "unknown"}`
-  return t(has(key) ? key : "result.unknown", status.value?.values)
-})
+const statusLabel = computed(() =>
+  resultLabel(status.value?.code, status.value?.severity !== "error", status.value?.values))
 const coverageSummary = computed(() => {
   const values = status.value?.values || {}
   const eligible = Number(values.partsEligible || 0) + Number(values.tuningEligible || 0)

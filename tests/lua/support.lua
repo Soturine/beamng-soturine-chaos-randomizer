@@ -425,4 +425,155 @@ local function loadVehicleExtension(name, env)
 end
 S.loadVehicleExtension = loadVehicleExtension
 
+-- A small GE + Vehicle Lua world for the AI Director. Queued commands really
+-- run, against an ai table that follows the BeamNG 0.41 contracts this mod
+-- relies on (lua/vehicle/ai.lua):
+--   * driveUsingPath{wpTargetList} counts laps only when the list closes;
+--   * driveUsingPath{script} puts the front of the car at script[1];
+--   * the end of a path is announced with the onAiRouteDone GE hook.
+-- Roads are a straight line of nodes "n0", "n10", ... every 10 m along x.
+local function aiWorld(count)
+  local aiCoordinator = require("ge/extensions/soturineChaosRandomizer/aiCoordinator")
+  local managedRegistry = S.managedVehicleRegistry
+  local world = {cars = {}, results = {}, published = {}, respawns = {}, occupants = {}, wall = 0}
+  local saved = {}
+  for _, name in ipairs({"be", "getObjectByID", "map", "vec3", "core_multiseat", "gameplay_seatOccupants"}) do
+    saved[name] = {rawget(_G, name)}
+  end
+  local function vector(x, y, z)
+    if type(x) == "table" then return {x = x.x, y = x.y, z = x.z} end
+    return {x = x, y = y, z = z or 0}
+  end
+  local runtime = {
+    time = {simulationTime = 0}, uiMode = "expanded", lineup = {current = nil},
+    managedVehicles = managedRegistry.create(32),
+  }
+  world.runtime = runtime
+
+  local function addCar(id, x, y)
+    local car = {id = id, x = x, y = y or 0, speed = 0, commands = {}, started = 0, ai = {mode = "disabled"}}
+    world.cars[id] = car
+    function car.ai.setMode(mode) car.ai.mode, car.drive = mode, nil end
+    function car.ai.setTargetObjectID(target) car.target = target end
+    for _, name in ipairs({"setSpeed", "setSpeedMode", "setAggression", "driveInLane", "setAvoidCars"}) do
+      car.ai[name] = function(value) car[name] = value end
+    end
+    function car.ai.driveUsingPath(arguments)
+      car.ai.mode, car.drive, car.started = "manual", arguments, car.started + 1
+      if arguments.script then car.x, car.y = arguments.script[1].x - 2, arguments.script[1].y end
+      local targets = arguments.wpTargetList
+      car.laps = targets and arguments.noOfLaps > 1 and targets[2] and targets[1] == targets[#targets]
+        and arguments.noOfLaps or 1
+    end
+    function car.run()
+      if car.silent then return end
+      local queued = car.commands
+      car.commands = {}
+      for _, text in ipairs(queued) do
+        local chunk = assert(loadstring(text))
+        setfenv(chunk, setmetatable({ai = car.ai, vec3 = vector, obj = {
+          getID = function() return id end,
+          getFrontPosition = function() return vector(car.x + 2, car.y) end,
+          getDirectionVector = function() return vector(1, 0) end,
+          getDirectionVectorUp = function() return vector(0, 0, 1) end,
+          queueGameEngineLua = function(_, reply)
+            local ge = assert(loadstring(reply))
+            setfenv(ge, {extensions = {soturineChaosRandomizer = world.ai}})
+            ge()
+          end,
+        }}, {__index = _G}))
+        chunk()
+      end
+    end
+    -- What ai.lua does when the last node of the path is reached.
+    function car.routeDone() car.speed = 0; return world.ai.onAiRouteDone(id) end
+    return car
+  end
+  world.addCar = addCar
+
+  function world.manage(id, name)
+    local entry = assert(managedRegistry.register(runtime.managedVehicles, id, {name = name or "NPC " .. id}))
+    truthy(managedRegistry.markReady(runtime.managedVehicles, entry.handle, entry.targetGeneration,
+      {targetConfirmed = true, validated = true}))
+    return entry.handle
+  end
+
+  world.player = 1
+  _G.vec3 = vector
+  _G.core_multiseat, _G.gameplay_seatOccupants = nil, nil
+  _G.be = {getPlayerVehicleID = function(_, player) return player == 0 and world.player or -1 end}
+  _G.getObjectByID = function(id)
+    local car = world.cars[id]
+    if not car then return nil end
+    return {
+      getID = function() return id end, getId = function() return id end,
+      queueLuaCommand = function(_, text) car.commands[#car.commands + 1] = text end,
+      getPosition = function() return vector(car.x, car.y) end,
+      getVelocity = function() return vector(car.speed, 0) end,
+      getDirectionVector = function() return vector(1, 0) end,
+    }
+  end
+  local function nodeX(node) return tonumber(tostring(node):match("^n(%-?%d+)$")) end
+  local nodes = setmetatable({}, {__index = function(_, node)
+    local x = nodeX(node)
+    return x and {pos = vector(x, 0)} or nil
+  end})
+  _G.map = {
+    getMap = function() return {nodes = nodes} end,
+    findClosestRoad = function(position)
+      local low = math.floor(position.x / 10) * 10
+      return "n" .. low, "n" .. (low + 10), math.abs(position.y)
+    end,
+    getPath = function(from, to)
+      local a, b, result = nodeX(from), nodeX(to), {}
+      if world.unreachable and world.unreachable == to then return {} end
+      for x = a, b, a <= b and 10 or -10 do result[#result + 1] = "n" .. x end
+      return result
+    end,
+  }
+  addCar(1, 500)
+  for index = 1, count or 0 do addCar(9 + index, index * -10); world.manage(9 + index) end
+  world.ai = aiCoordinator.create({
+    runtime = runtime,
+    adapter = {
+      getCurrentVehicleId = function() return world.player ~= nil, world.player end,
+      isPlayerCharacter = function() return world.onFoot == true end,
+    },
+    setResult = function(ok, code, _, details) world.results[#world.results + 1] = {ok = ok, code = code, details = details} end,
+    publishState = function() world.fullPublishes = (world.fullPublishes or 0) + 1 end,
+    publishRace = function(sections) world.published[#world.published + 1] = sections end,
+    respawnManagedVehicle = function(handle)
+      world.respawns[#world.respawns + 1] = handle
+      return world.onRespawn and world.onRespawn(handle) or false
+    end,
+  })
+  function world.last() return world.results[#world.results] or {} end
+  function world.entry(id)
+    for _, entry in pairs(runtime.aiDirector.entries) do if entry.vehicleId == id then return entry end end
+  end
+  function world.status(id) local entry = world.entry(id); return entry and entry.status, entry and entry.reason end
+  -- One frame of 0.1 s; a paused game neither advances time nor runs vehicles.
+  function world.step(frames)
+    for _ = 1, frames or 1 do
+      if not world.paused then
+        runtime.time.simulationTime = runtime.time.simulationTime + 0.1
+        for _, car in pairs(world.cars) do car.run() end
+      end
+      world.ai.update()
+    end
+  end
+  function world.drive(id, x, speed) local car = world.cars[id]; car.x, car.speed = x, speed or 15; world.step(12) end
+  function world.close() for name, value in pairs(saved) do _G[name] = value[1] end end
+  return world
+end
+
+-- Runs a case in a fresh AI world and always restores the host globals.
+local function withAIWorld(count, callback)
+  local world = aiWorld(count)
+  local ok, failure = pcall(callback, world)
+  world.close()
+  if not ok then error(failure, 0) end
+end
+S.withAIWorld = withAIWorld
+
 return S

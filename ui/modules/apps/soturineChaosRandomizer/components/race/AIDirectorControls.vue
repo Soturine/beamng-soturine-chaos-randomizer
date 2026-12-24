@@ -39,7 +39,8 @@
     <div class="scr-actions">
       <button type="button" @click="send('startManagedAI', [{ ...options }])">{{ t('race.startWithOptions') }}</button>
     </div>
-    <div class="scr-managed-ai"><article v-for="vehicle in director.vehicles || []" :key="vehicle.handle"><strong>{{ vehicle.name || t('race.managedVehicle') }}</strong><span>{{ t(`race.aiState.${vehicle.status || 'idle'}`) }}</span></article></div>
+    <p v-if="options.finishAction === 'loop'" class="scr-hint">{{ t('race.loopHint') }}</p>
+    <AIVehicleList />
   </section>
 </template>
 <script setup>
@@ -48,6 +49,7 @@ import { useStores } from "../../stores/index.js"
 import NumericInput from "../common/NumericInput.vue"
 import ScrSelect from "../common/ScrSelect.vue"
 import ToggleField from "../common/ToggleField.vue"
+import AIVehicleList from "./AIVehicleList.vue"
 import StatusBanner from "../common/StatusBanner.vue"
 const stores = useStores(); const director = stores.race.state.aiDirector; const options = stores.race.state.aiOptions; const { t } = stores.i18n
 const recording = computed(() => director.recording || { status: "idle", points: 0 })
@@ -55,12 +57,9 @@ const aiModes = computed(() => director.capabilities?.supportedModes || [])
 const aiModeItems = computed(() => aiModes.value.map(value => ({ value, label: t(`race.aiModeValue.${value}`) })))
 const speedModeItems = computed(() => [{ value: "limit", label: t("race.speedLimit") }, { value: "set", label: t("race.speedSet") }])
 const finishItems = computed(() => [{ value: "stop", label: t("common.stop") }, { value: "loop", label: t("race.loop") }])
-const stuckItems = computed(() => [{ value: "none", label: t("common.none") }, { value: "respawn", label: t("race.respawn") }, { value: "stop", label: t("common.stop") }])
+const stuckItems = computed(() => [{ value: "none", label: t("common.none") }, { value: "replan", label: t("race.replan") }, { value: "respawn", label: t("race.respawn") }, { value: "stop", label: t("common.stop") }])
 const commandError = ref("")
-const commandErrorLabel = computed(() => {
-  const key = `result.${commandError.value}`
-  return t(stores.i18n.has(key) ? key : "result.unknown")
-})
+const commandErrorLabel = computed(() => stores.i18n.resultLabel(commandError.value, false))
 const send = async (command, args = []) => {
   commandError.value = ""
   try {

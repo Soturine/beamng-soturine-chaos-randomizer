@@ -820,7 +820,7 @@ tests.v060_onupdate_housekeeping_contract = function()
   file:close()
   truthy(not source:find("if processTargetTracking%(%) then return end"))
   truthy(source:find("production%.processSpawnDirector%(%)") ~= nil)
-  truthy(source:find("production%.processAIDirector%(%)") ~= nil)
+  truthy(source:find("production%.ai%.update%(%)") ~= nil)
   truthy(source:find("operation_watchdog", 1, true) ~= nil)
 end
 

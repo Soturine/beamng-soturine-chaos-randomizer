@@ -8,6 +8,7 @@ removed afterwards; nothing else in the game folder is touched.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 from xml.etree import ElementTree
 
@@ -45,22 +47,32 @@ def find_beamng_console() -> Path | None:
     return next((path for path in candidates if path and path.is_file()), None)
 
 
+# Suites that run together in one interpreter; the groups take similar time.
+SHARDS = (
+    ("pipeline", "content", "ai"),
+    ("race", "mutation", "host"),
+    ("operations", "garage", "platform"),
+)
 SELECTION_VARIABLES = ("SCR_TEST_FILTER", "SCR_TEST_SUITES")
 STAGED_DIRECTORIES = ("lua", "tests/lua", "tests/fixtures", "ui")
 
 
 def run_lua_file(root: Path, script: str) -> tuple[int, str]:
     """Run tests/lua/<script> from the repository root; return (exit code, output)."""
+    return run_lua_files(root, script, [{}])[0]
+
+
+def run_lua_files(root: Path, script: str, selections: list[dict[str, str]]) -> list[tuple[int, str]]:
+    """Run the script once per selection of test variables, side by side."""
     lua_command = os.environ.get("LUA") or next(
         (command for command in ("lua5.1", "lua", "luajit") if shutil.which(command)),
         None,
     )
     if lua_command:
-        result = subprocess.run(
-            [lua_command, str(root / "tests" / "lua" / script)],
-            cwd=root, text=True, capture_output=True, check=False,
-        )
-        return result.returncode, result.stdout + result.stderr
+        return run_parallel([
+            ([lua_command, str(root / "tests" / "lua" / script)], root, {**os.environ, **selection})
+            for selection in selections
+        ])
     console = find_beamng_console()
     if not console:
         raise RuntimeError("No Lua 5.1-compatible interpreter found; set LUA or BEAMNG_CONSOLE")
@@ -71,28 +83,39 @@ def run_lua_file(root: Path, script: str) -> tuple[int, str]:
     try:
         for directory in STAGED_DIRECTORIES:
             shutil.copytree(root / directory, stage / directory)
-        bootstrap = stage / "bootstrap.lua"
         virtual_root = "/" + stage.name
-        # The game console does not expose environment variables to Lua.
-        selection = "".join(
-            f"{name} = {json.dumps(os.environ[name])}\n" for name in SELECTION_VARIABLES if os.environ.get(name)
-        )
-        bootstrap.write_text(
-            "SCR_TEST_ROOT = " + json.dumps(virtual_root) + "\n" + selection
-            + "dofile(" + json.dumps(f"{virtual_root}/tests/lua/{script}") + ")\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        result = subprocess.run(
-            [str(console), "file", str(bootstrap)],
-            cwd=game_root, text=True, capture_output=True, check=False,
-        )
-        return result.returncode, result.stdout + result.stderr
+        jobs = []
+        for index, selection in enumerate(selections):
+            # The game console does not expose environment variables to Lua.
+            values = {name: os.environ[name] for name in SELECTION_VARIABLES if os.environ.get(name)} | selection
+            bootstrap = stage / f"bootstrap{index}.lua"
+            bootstrap.write_text(
+                "SCR_TEST_ROOT = " + json.dumps(virtual_root) + "\n"
+                + "".join(f"{name} = {json.dumps(value)}\n" for name, value in values.items())
+                + "dofile(" + json.dumps(f"{virtual_root}/tests/lua/{script}") + ")\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            jobs.append(([str(console), "file", str(bootstrap)], game_root, None))
+        return run_parallel(jobs)
     finally:
         if stage.exists():
             if stage.parent.resolve() != game_root.resolve():
                 raise RuntimeError("Refusing to remove an unsafe Lua staging path")
             shutil.rmtree(stage)
+
+
+def run_parallel(jobs: list[tuple[list[str], Path, dict[str, str] | None]]) -> list[tuple[int, str]]:
+    def run(job: tuple[list[str], Path, dict[str, str] | None]) -> tuple[int, str]:
+        command, directory, environment = job
+        result = subprocess.run(
+            command, cwd=directory, env=environment, text=True, capture_output=True, check=False,
+            encoding="utf-8", errors="replace",
+        )
+        return result.returncode, result.stdout + result.stderr
+
+    with ThreadPoolExecutor(max_workers=len(SHARDS)) as pool:
+        return list(pool.map(run, jobs))
 
 
 def parse_cases(output: str) -> list[LuaCase]:
@@ -123,9 +146,37 @@ def write_junit(cases: list[LuaCase], path: Path) -> None:
     ElementTree.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def run_lua_suite(root: Path) -> tuple[str, list[LuaCase]]:
-    """Run every Lua case, write the JUnit report and return (output, cases)."""
-    _, output = run_lua_file(root, "run.lua")
-    cases = parse_cases(output)
+def run_lua_suite(root: Path) -> tuple[list[str], list[LuaCase]]:
+    """Run every Lua case, write the JUnit report and return (unfinished outputs, cases)."""
+    requested = [name for name in os.environ.get("SCR_TEST_SUITES", "").split(",") if name]
+    shards = [[name for name in shard if not requested or name in requested] for shard in SHARDS]
+    results = run_lua_files(root, "run.lua", [{"SCR_TEST_SUITES": ",".join(shard)} for shard in shards if shard])
+    cases: list[LuaCase] = []
+    unfinished: list[str] = []
+    for _, output in results:
+        shard_cases = parse_cases(output)
+        cases += shard_cases
+        # Without the final count a crash before the last case would look like a pass.
+        finished = SUCCESS_PATTERN.search(output)
+        if not finished or int(finished.group(1)) != len(shard_cases):
+            unfinished.append(output)
     write_junit(cases, root / JUNIT_PATH)
-    return output, cases
+    return unfinished, cases
+
+
+def main() -> int:
+    """python tools/lua_metrics.py [name filter] [suite,suite] prints only failures."""
+    for name, value in zip(SELECTION_VARIABLES, sys.argv[1:]):
+        os.environ[name] = value
+    unfinished, cases = run_lua_suite(Path(__file__).resolve().parents[1])
+    failed = [case for case in cases if not case.passed]
+    for case in failed:
+        print(f"FAIL {case.suite}/{case.name}: {case.error}")
+    if unfinished and not failed:
+        print("\n".join(output[-4000:] for output in unfinished))
+    print(f"{len(cases)} cases, {sum(case.assertions for case in cases)} assertions, {len(failed)} failed")
+    return 1 if unfinished or not cases else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
