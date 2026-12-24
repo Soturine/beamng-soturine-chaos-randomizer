@@ -76,6 +76,8 @@ misleading, P3 = cost or upkeep. Every fix has a test in `tests/lua/cases`.
 | F22 | P3 | Tests | one 8,400-line Lua file reported as a single result; one loop could pass without reading a file | FIXED_VERIFIED | `4229fbb`, `49e8046` |
 | F23 | P3 | Chaos | Scramble also changes force-feedback strength | deferred: harmless, needs a decision about which tuning is "driver preference" | - |
 | F24 | P2 | i18n | nine requested languages have no catalog | deferred: the project does not ship unreviewed machine translation; English is shown | - |
+| F25 | P2 | AI | started right after Position All, every opponent kept its generation from before the teleport and failed with an internal code | FIXED_VERIFIED | `6086b2e` |
+| F26 | P3 | Tests | the game's console supplies helpers that plain Lua lacks, so a case with a missing mock passed locally and failed in CI | FIXED_VERIFIED | `86bbd4c` |
 
 ## Performance
 

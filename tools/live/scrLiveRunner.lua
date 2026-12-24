@@ -257,13 +257,87 @@ case("REPOSITION", "Positioning again stops the AI, and it starts again afterwar
   send("stopManagedAI"); pause(2)
 end)
 
+-- Road nodes at increasing distance from the first opponent, on one connected road.
+local function roadAhead(distances)
+  local graph, origin = map.getMap().nodes, positionOf(snapshot().spawnDirector.managed[1].vehicleId)
+  local first = map.findClosestRoad(origin)
+  local queue, seen, cursor, found = {{first, 0}}, {[first] = true}, 1, {}
+  while queue[cursor] and #found < #distances do
+    local node, travelled = queue[cursor][1], queue[cursor][2]
+    if travelled >= distances[#found + 1] then found[#found + 1] = graph[node].pos end
+    for link in pairs(graph[node].links or {}) do
+      if not seen[link] and graph[link] then
+        seen[link] = true
+        queue[#queue + 1] = {link, travelled + graph[node].pos:distance(graph[link].pos)}
+      end
+    end
+    cursor = cursor + 1
+  end
+  return found
+end
+-- What a player does: free camera, look at the road, press the button.
+local function lookAt(point)
+  local from = vec3(point) + vec3(0, -6, 10)
+  local rotation = quatFromDir((vec3(point) - from):normalized(), vec3(0, 0, 1))
+  core_camera.setPosRot(0, from.x, from.y, from.z, rotation.x, rotation.y, rotation.z, rotation.w)
+  pause(0.5)
+end
+
+case("AI_DESTINATION", "Opponents drive to a point placed with the camera and finish in order", function(evidence)
+  placeEvent(evidence); commands.setFreeCamera(0)
+  local target = roadAhead({60})[1]
+  check(target, "no road near the opponents"); lookAt(target)
+  check(send("placeAIDestination"), "not placed: " .. tostring(result().code)); check(send("confirmAIDestination", "snap"), "not confirmed")
+  evidence.missedBy = vec3(state.aiDirector.destination.point):distance(vec3(target))
+  check(evidence.missedBy < 15, "the marker is not where the camera looks")
+  commands.setGameCamera(0)
+  check(send("startManagedAI", {mode = "Destination", speedKph = 40}), "refused: " .. tostring(result().code))
+  local function finishers()
+    local count = 0
+    evidence.finish = {}
+    for _, item in ipairs(managed()) do
+      evidence.finish[#evidence.finish + 1] = {status = item.status, reason = item.reason, place = item.finishPosition, progress = item.progress}
+      if item.status == "arrived" then count = count + 1 end
+    end
+    return count == #managed()
+  end
+  simulate(90, finishers)
+  local places = {}
+  for _, item in ipairs(evidence.finish) do if item.place then places[item.place] = true end end
+  check(places[1], "nobody arrived"); send("stopManagedAI"); pause(1)
+end)
+
+case("AI_ROUTE", "A route with loop counts laps", function(evidence)
+  send("editAIRoute", "clear"); commands.setFreeCamera(0)
+  for _, point in ipairs(roadAhead({15, 45})) do
+    lookAt(point); check(send("addAIRoutePoint"), "point refused: " .. tostring(result().code))
+  end
+  commands.setGameCamera(0)
+  check(send("startManagedAI", {mode = "Route", speedKph = 40, finishAction = "loop"}), "refused: " .. tostring(result().code))
+  simulate(120, function()
+    local laps = 0
+    evidence.cars = {}
+    for _, item in ipairs(managed()) do
+      evidence.cars[#evidence.cars + 1] = {status = item.status, reason = item.reason, laps = item.laps, progress = item.progress}
+      laps = math.max(laps, item.laps or 0)
+    end
+    evidence.laps = laps
+    return laps >= 2
+  end)
+  check(evidence.laps >= 2, "no second lap"); send("stopManagedAI"); pause(1)
+end)
+
 case("AI_RECORDED", "A route driven by the player is recorded and replayed", function(evidence)
+  -- The car left by Full Random may have no gearbox; a player would take another one.
+  core_vehicles.replaceVehicle("covet", {}); simulate(4)
   local player = playerId()
   check(send("setAIRecording", true), "recording refused")
   local before = positionOf(player)
-  getObjectByID(player):queueLuaCommand('ai.setMode("random"); ai.setSpeedMode("set"); ai.setSpeed(8)')
-  simulate(20)
-  getObjectByID(player):queueLuaCommand('ai.setMode("disabled")')
+  getObjectByID(player):queueLuaCommand('input.event("parkingbrake", 0, 1); input.event("throttle", 0.6, 1)')
+  simulate(12, function() return before:distance(positionOf(player)) > 40 end)
+  getObjectByID(player):queueLuaCommand('input.event("throttle", 0, 1); input.event("brake", 1, 1)')
+  simulate(3)
+  getObjectByID(player):queueLuaCommand('input.event("brake", 0, 1); input.event("parkingbrake", 1, 1)')
   evidence.driven = before:distance(positionOf(player))
   check(send("setAIRecording", false), "stop refused")
   check(waitFor(8, function() return (snapshot().aiDirector.recording or {}).status ~= "processing" end), "recorder did not answer")
@@ -273,12 +347,22 @@ case("AI_RECORDED", "A route driven by the player is recorded and replayed", fun
   for _, item in ipairs(managed()) do start[item.handle] = positionOf(item.vehicleId) end
   check(send("startManagedAI", {mode = "Recorded", speedKph = 40}), "replay refused: " .. tostring(result().code))
   pause(1.5)
+  evidence.started = statuses()
   evidence.jumps = {}
   for _, item in ipairs(managed()) do
     local jump = start[item.handle] and start[item.handle]:distance(positionOf(item.vehicleId)) or -1
     table.insert(evidence.jumps, {status = item.status, jump = jump})
   end
   for _, item in ipairs(evidence.jumps) do check(item.jump < 8, "a replaying vehicle was teleported") end
+  evidence.moved = {}
+  simulate(10)
+  for _, item in ipairs(managed()) do
+    table.insert(evidence.moved, {status = item.status, reason = item.reason, progress = item.progress,
+      meters = start[item.handle] and start[item.handle]:distance(positionOf(item.vehicleId)) or -1})
+  end
+  local farthest = 0
+  for _, item in ipairs(evidence.moved) do farthest = math.max(farthest, item.meters) end
+  check(farthest > 5, "no opponent followed the recorded route")
   send("stopManagedAI"); pause(2)
 end)
 

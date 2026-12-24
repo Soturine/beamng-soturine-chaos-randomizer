@@ -37,7 +37,8 @@ missing. The library holds up to 100 cars or 8 MB, about 75 randomized cars.
    Route or Recorded route. For a recorded route, drive your own car with
    *Record my route* first, for more than a few meters.
 4. **Start.** Each opponent shows its status, lap, progress and finishing place.
-   Loop closes the route and needs a number of laps.
+   With Loop they keep going, and laps
+   are counted, until you stop them. Without Loop they finish in order.
 
 An opponent that you or another player enters is yours: its AI stops, and Remove,
 Position All and Regenerate leave it alone.

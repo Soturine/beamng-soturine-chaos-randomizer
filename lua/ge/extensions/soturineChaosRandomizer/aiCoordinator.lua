@@ -624,7 +624,15 @@ local function create(ctx)
     if okPosition and entry.mode == "Destination" then
       distance = pathProgress.pointDistance(position, entry.points[1])
     end
+    local remaining, arrivedAhead
+    if entry.track and not entry.track.closed and entry.options.loop ~= true then
+      remaining, arrivedAhead = entry.track.length - entry.track.distance, 0
+      for _, other in pairs(runtime.aiDirector.entries) do
+        if other.status == "arrived" and other.mode == entry.mode then arrivedAhead = arrivedAhead + 1 end
+      end
+    end
     local event, reason = aiDirector.observe(runtime.aiDirector, entry.handle, {
+      remaining = remaining, arrivedAhead = arrivedAhead,
       vehicleMissing = managed == nil or not okPosition,
       targetMissing = TARGET_MODES[entry.mode] and not aiAdapter.targetExists(entry.options.targetVehicleId),
       distance = distance, speed = okSpeed and speed or nil, routeDone = entry.routeDone,

@@ -16,6 +16,7 @@ BeamNG.drive 0.41 experimental prerelease. For the first time the package itself
 - Tuning skipped alignment values that BeamNG declares from high to low, and one of them made a car impossible to save.
 - A long loading freeze used up the time limit of an operation.
 - Loop routes never looped, a start line counted as the finish, recorded routes teleported the car, and a refused start still sent commands.
+- AI started while opponents were still being positioned made every one of them fail. The start is now refused with a message, and positioning again stops the cars first.
 - The AI destination marker ignored where the camera was looking.
 - Content BeamNG hides from its own selector could be picked, as could trailer and prop configurations of a normal model.
 - Unknown failures were shown as success, and several result codes had no translated message.

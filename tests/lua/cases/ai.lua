@@ -396,6 +396,26 @@ tests.v080_destination_runs_from_dispatch_to_arrival = function()
   end)
 end
 
+-- Live 0.41 finding: the first car parks on the finish, the game's AI holds the
+-- next ones behind it, and they stayed "running" for ever.
+tests.v080_cars_queued_behind_the_winner_have_finished = function()
+  withAIWorld(3, function(world)
+    destinationAt(world, 200)
+    truthy(world.ai.startManagedAI({mode = "Destination", speedKph = 72})); world.step(3)
+    -- Nobody has finished: stopping short is not an arrival.
+    world.drive(11, 100); world.drive(11, 185, 0); world.step(40)
+    equal(world.status(11), "running")
+    world.drive(10, 100); world.cars[10].x = 199; truthy(world.cars[10].routeDone()); world.step(12)
+    equal(world.entry(10).finishPosition, 1)
+    world.step(12)
+    local status, reason = world.status(11)
+    equal(status, "arrived"); equal(reason, "arrived_in_queue"); equal(world.entry(11).finishPosition, 2)
+    -- A car held far from the finish, or still moving, has not arrived.
+    world.drive(12, 100, 0); world.step(40); equal(world.status(12), "running")
+    world.drive(12, 180, 4); world.step(5); equal(world.status(12), "running")
+  end)
+end
+
 tests.v080_route_loop_closes_and_counts_laps = function()
   withAIWorld(1, function(world)
     for _, x in ipairs({0, 100, 300}) do truthy(routePlanner.addPoint(world.runtime.aiRoute, {x = x, y = 0, z = 0})) end

@@ -33,7 +33,7 @@ screenshot.
 | 6 | P0 | Scramble, then restore the saved car with Exact | The saved car comes back | Pending owner validation |
 | 7 | P1 | Follow me, then Stop | Opponents follow you, then stop | Pending owner validation |
 | 8 | P1 | Record my route for 30 s, then Recorded route → Start | Each opponent starts from its own place and follows the path | Pending owner validation |
-| 9 | P1 | Route with loop and 2 laps | Laps count up and a finishing order appears | Pending owner validation |
+| 9 | P1 | Route of three points: Start with Loop, then again without Loop | With Loop the laps count up until you stop; without it a finishing order appears | Pending owner validation |
 | 10 | P1 | Walk into an opponent and sit in it, then Remove | Refused; you keep the car | Pending owner validation |
 | 11 | P1 | Starlander 4x4 and 6x6: Scramble and Full Random | A usable truck or a readable failure | Pending owner validation |
 | 12 | P1 | North Cascades: generate 3 opponents and Position All on a slope | No car under the ground or off a cliff | Pending owner validation |

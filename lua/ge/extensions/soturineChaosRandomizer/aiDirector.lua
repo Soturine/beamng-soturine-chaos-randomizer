@@ -11,6 +11,9 @@ local STUCK_ACTIONS = {none = true, stop = true, replan = true, reset = true, re
 local FINITE_MODES = {Destination = true, Route = true, Recorded = true}
 local ACTIVE = {scheduled = true, confirming = true, running = true, paused = true, recovering = true}
 
+-- Path metres one parked car takes, and how long the next one stands behind it.
+local QUEUE_SPACING, QUEUE_SECONDS = 12, 2
+
 local function create(limit)
   return {entries = {}, order = {}, limit = tonumber(limit) or 32, diagnostics = {}, diagnosticLimit = 256}
 end
@@ -91,6 +94,14 @@ local function observe(state, handle, observation, now)
   then
     entry.arrivedAt = now
     return "arrived", "arrival_confirmed"
+  end
+  -- The game's AI waits behind a car that already parked on the finish.
+  local queued = tonumber(observation.arrivedAhead) or 0
+  if queued > 0 and observation.remaining and observation.remaining <= entry.arrivalRadius + QUEUE_SPACING * queued
+    and speed and speed < entry.minimumSpeed and now - (entry.lastProgressAt or now) >= QUEUE_SECONDS
+  then
+    entry.arrivedAt = now
+    return "arrived", "arrived_in_queue"
   end
   if entry.monitorStuck and now - (entry.lastProgressAt or now) >= entry.stuckTimeout
     and (speed == nil or speed < entry.minimumSpeed)
