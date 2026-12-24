@@ -55,7 +55,7 @@ It works with the vehicles of the game and with installed mods. In split-screen,
 
 1. In **Chaos**, press **Full Random**. Too wild? Lower the slider and try again.
 2. Found a good one? Open **Garage** and save it.
-3. In **Events**, generate a few opponents, choose a formation, press **Position all**, choose a behavior and start.
+3. In **Events**, generate a few opponents, choose a formation, press **Place all**, choose a behavior and start.
 
 If something takes too long, use **Cancel safely** in the app instead of deleting the vehicle.
 
