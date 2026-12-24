@@ -364,6 +364,26 @@ check(humanLabels.humanPartLabel({ description: "ModBrand Flux Capacitor" }, lab
 check(humanLabels.vehicleDisplayName({ name: "us_semi DNA", final: { modelKey: "us_semi" } }, labelI18n.t), "Gavril T-Series")
 check(humanLabels.vehicleDisplayName({ name: "Minha criação", final: { modelKey: "us_semi" } }, labelI18n.t), "Minha criação")
 
+// The small drawing shows every chosen car, without overlap, inside its frame.
+const layout = await load("ui/modules/apps/soturineChaosRandomizer/services/formationLayout.js")
+const { RACE_FORMATION_CODES } = await load("ui/modules/apps/soturineChaosRandomizer/services/raceProtocol.js")
+for (const mode of RACE_FORMATION_CODES) {
+  for (const opponents of [1, 2, 3, 7, 16]) {
+    const cars = [[0, 0], ...layout.formationSlots(mode, opponents)]
+    check(cars.length, opponents + 1)
+    const drawing = layout.formationDrawing(mode, opponents)
+    check((drawing.cars.match(/M/g) || []).length, opponents)
+    const [left, top, width, height] = drawing.viewBox.split(" ").map(Number)
+    for (const [index, [x, y]] of cars.entries()) {
+      truthy(x - 1 >= left && x + 1 <= left + width && -y - 2.4 >= top && -y + 2.4 <= top + height)
+      for (const [otherX, otherY] of cars.slice(index + 1)) {
+        truthy(Math.abs(x - otherX) >= layout.CAR.width || Math.abs(y - otherY) >= layout.CAR.length)
+      }
+    }
+  }
+}
+check(layout.formationSlots("GRID", 99).length, layout.MAX_SLOTS)
+
 const responsiveModule = await load(
   "ui/modules/apps/soturineChaosRandomizer/composables/useResponsiveLayout.js",
   [[/import \{ onMounted, onUnmounted \} from "vue"/, "const onMounted = () => {}; const onUnmounted = () => {}"]],
