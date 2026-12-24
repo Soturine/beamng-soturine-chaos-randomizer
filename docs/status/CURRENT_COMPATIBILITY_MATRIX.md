@@ -1,26 +1,30 @@
 # Current compatibility matrix
 
-Published: **0.7.12 experimental prerelease**. Primary target: BeamNG 0.40.4
-(source-checked against 0.40.4.0 build 296339). Minimum family: 0.39. Live
-status: **Pending owner validation** - no 0.40 session has run the mod yet.
+Published: **0.8.0 experimental prerelease**. Primary target: BeamNG 0.41
+(source-checked against 0.41.0.0 build 332972). Minimum family: 0.39.
 
-| Surface | Automated/source evidence | Live status |
+"Headless" means the command was seen working in the real 0.41 game without a
+window. "Pending" means the owner has not tried it.
+
+| Surface | Automated and source evidence | Real game |
 | --- | --- | --- |
-| Native Vue UI | SFC/module/style gates, named host imports checked against the 0.40.4 export snapshot, mounted lifecycle tests | Pending owner validation |
-| ScrSelect/input | official-component adapter and interaction tests; `BngSmartSelect` present in 0.40.4 | Pending owner validation |
-| Chaos identity | generations, callback tokens, cardinality, rollback invariants; 0.40 config-target redirect guarded | Pending owner validation |
-| Split-screen / occupants | every `core_multiseat` player and seat presence protected; delete, teleport and AI start refuse occupied cars; 7 killed mutants | Pending owner validation |
-| Safety | ternary stable-evidence gate and bounded recovery tests | Pending owner validation |
-| Events/Race | Preview frame loop with engine-like bindings, pool relaxation and recovery, discard authorization, canonical readiness, batch reposition and empty-map formation geometry | Pending owner validation |
-| AI | command parity, Vehicle Lua `ai.mode` probe executed as Lua text, Recorded route recorder and playback | Pending owner validation |
-| Multiplayer readiness | owner/network identity and fail-closed authority; no BeamMP integration claim | Pending owner validation |
-| i18n/locales | parity-complete en-US/pt-BR/es-ES; other languages fall back to English | Pending owner validation |
-| Registry/content | sanitized 0.39.4 identity/subgroup/failure fixtures; 0.40 `slots2` normalisation verified in game source | Pending owner validation |
-| Persistence | settings schema 9, UI preferences 2, Vehicle DNA schema 1 (unchanged) | Pending owner validation |
-| Determinism | generator 6 and stable substream vectors; selector merge keeps the single draw | Pending owner validation |
-| Package | deterministic ZIP/checksum/manifest; forbidden-content and extracted graph gates | Not applicable (publication evidence) |
+| Native Vue UI | SFC, module and style gates; host imports checked against the 0.41 export snapshot; mounted lifecycle tests | Pending |
+| ScrSelect and input | official-component adapter and interaction tests | Pending |
+| Chaos | generations, callback tokens, cardinality, rollback invariants | Headless |
+| Vehicle DNA | schema 1 unchanged; limits sized from real cars; round trip, corruption and import tests | Headless |
+| Events and Race | slot ownership, placement, Preview frame loop, empty-map formation | Headless; what is drawn is Pending |
+| AI | command parity, Vehicle Lua mode probe, routes, laps, recorder and playback | Headless for the presets in the live results; rest Pending |
+| Split-screen and occupants | every local player and seat presence protected | Headless with one player; two players Pending |
+| Safety | ternary stable-evidence gate, bounded recovery | Headless |
+| Registry and content | classified by the fields BeamNG writes; hidden content excluded | Headless: 127 models, 1,817 configurations |
+| Multiplayer readiness | fail-closed authority; no BeamMP integration claim | Not applicable |
+| i18n and locales | complete en-US, pt-BR, es-ES; other languages show English | Pending |
+| Persistence | settings schema 9, UI preferences 2, Vehicle DNA schema 1 | Headless; upgrade over real data Pending |
+| Determinism | generator 6 and stable substream vectors | Automated only |
+| Package | deterministic ZIP, checksum, manifest; extracted graph gates | Not applicable |
 | PS5 | mods are not supported on PS5 | Not applicable |
 
 The API-by-API rationale is in
-[BeamNG 0.40 compatibility](../BEAMNG_0.40_COMPATIBILITY.md); the 0.39
-rationale stays in [BeamNG 0.39 compatibility](../BEAMNG_0.39_COMPATIBILITY.md).
+[BeamNG 0.41 compatibility](../BEAMNG_0.41_COMPATIBILITY.md); earlier families
+are in [0.40](../BEAMNG_0.40_COMPATIBILITY.md) and
+[0.39](../BEAMNG_0.39_COMPATIBILITY.md).

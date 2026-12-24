@@ -56,6 +56,41 @@ class ProductionModuleGraphTests(unittest.TestCase):
             "orphaned Lua production module(s); wire them into the entrypoint graph or remove them",
         )
 
+    def test_only_main_wires_coordinators_and_no_require_is_circular(self) -> None:
+        graph = {
+            module_name(path): set(REQUIRE_PATTERN.findall(path.read_text(encoding="utf-8")))
+            for path in MODULE_ROOT.rglob("*.lua")
+        }
+        state: dict[str, str] = {}
+        cycles: list[str] = []
+
+        def visit(name: str, trail: list[str]) -> None:
+            state[name] = "open"
+            for dependency in sorted(graph.get(name, ())):
+                if state.get(dependency) == "open":
+                    cycles.append(" -> ".join([*trail, name, dependency]))
+                elif dependency not in state:
+                    visit(dependency, [*trail, name])
+            state[name] = "done"
+
+        for name in sorted(graph):
+            if name not in state:
+                visit(name, [])
+        self.assertEqual(cycles, [])
+
+        wired = {
+            f"{MODULE_PREFIX}/{name}" for name in (
+                "aiCoordinator", "chaosCoordinator", "contentRegistry", "dnaApplication", "garageCoordinator",
+                "lockCoordinator", "operationLifecycle", "raceCoordinator", "recoveryCoordinator",
+                "runtimeUpdateLoop", "statePublisher", "stressCoordinator", "vehicleEvents", "vehicleSafety",
+            )
+        }
+        self.assertEqual(wired - graph.keys(), set())
+        self.assertEqual(wired - graph[f"{MODULE_PREFIX}/main"], set())
+        intruders = [f"{name} -> {found}" for name, required in graph.items()
+                     if name != f"{MODULE_PREFIX}/main" for found in sorted(required & wired)]
+        self.assertEqual(intruders, [], "coordinators reach each other through the services table")
+
     def test_race_generation_uses_id_bound_background_writes(self) -> None:
         adapter = (MODULE_ROOT / "host/vehicleWriter.lua").read_text(encoding="utf-8")
         lifecycle = (MODULE_ROOT / "operationLifecycle.lua").read_text(encoding="utf-8")

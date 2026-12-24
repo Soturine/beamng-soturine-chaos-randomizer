@@ -1,0 +1,19 @@
+# Comparative mod research - v0.8.0
+
+Read on 2026-12-24 from the public pages only. No third-party file was
+downloaded, installed or copied, so "observed" below means what the page or its
+author says. Versions and dates are those on the page that day.
+
+| Project | Author, version, date | Declared for | What it does and how it presents it | Reported problems | Idea worth having | Adaptation here | Decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [Race Studio](https://www.beamng.com/resources/race-studio.40264/) | RaceStudio, 0.74.2, 2026-12-23. All rights reserved | 0.40 or later; tested on 0.40.5 and 0.41.0 | Race builder on any map; up to 15 bots that learn from 1 to 50 laps; start lights, drag tree, countdown | Bots leave the track at the same places; race line under the terrain | Bots need a road or a line the user drives | Recorded route already covers a line driven by the user; opponents now start it from their own position | Done in 0.8.0 in our own form; learning bots are out of scope |
+| [Chaos Mod UI](https://www.beamng.com/resources/chaos-mod-ui.30357/updates) | ますくろ, 0.3.0, 2026-12-22. Licence not stated | Not stated | Timed random effects on the player, nearby vehicles or both | Settings of 0.2 are lost on update | Keep the user's settings across versions | Settings are migrated and backed up, with a report | Already covered |
+| [Random Events](https://www.beamng.com/threads/random-events-v2-3.112005/) | MLMods, 2.3, 2026-10-18. Licence not stated | Not stated | 75 traffic events; reads the road network of any map | Lag from many vehicles; wrong side of the road on left-hand maps | Declare the cost before spawning many cars | Race generates one car at a time and says how many are left | Already covered; left-hand traffic noted for the AI backlog |
+| [Vehicle and Part Randomizer](https://www.beamng.com/resources/vehicle-and-part-randomizer.34361/) | _N_S_, 4, 2026-08-31. Licence not stated | Not stated | Randomizes one or all vehicles, with an empty-slot chance | Author: "There is no verification of the final configuration"; users report a stack overflow | Verification is the difference users feel | Result read back and checked; 0.8.0 removes false rejections found in the real game | Main focus of 0.8.0 |
+| [Randomizer](https://www.beamng.com/resources/randomizer.37497/) | Nixorious, 0.38.5, 2026-08-11. Licence not stated | Not stated | Random configuration, car, trailer, prop and paint, with anti-repeat | A user says random parts are missing; vehicle name pop-up postponed | Show the name of what was picked | The result message names the car and configuration | Already covered; a trailer or prop pool stays off by default |
+| [Extra AI Race Mission](https://www.beamng.com/resources/extra-ai-race-mission.24348/) | ますくろ, 0.6.1, 2026-11-02. Licence not stated | 0.40 | Six race modes against AI in freeroam | AI revs without moving at the start; AI does not see the player; the author suggests restarting | Tell "AI accepted the order" from "AI is moving" | The mode is confirmed from the vehicle and movement is reported separately | Done in 0.8.0 |
+| [North Cascades No Snow](https://www.beamng.com/resources/north-cascades-no-snow.40783/) | MORKO, 1.3, 2026-12-21. Licence not stated | 0.41 | Summer version of the map | Traffic avoided paved roads because of road drivability values | Road graphs of new maps cannot be trusted | Route planner reports an unreachable or empty graph; no grip values invented | Covered; map itself not tested |
+| AI Control, replay and traffic apps of the base game | BeamNG, 0.41 | 0.41 | Set AI mode, target and speed per vehicle | - | One place to stop everything | Stop, Pause and Reset act on every managed car | Already covered |
+
+What nobody in this list offers, and this mod keeps: a verified result, saved
+and shareable Vehicle DNA, and protection of cars other players are in.

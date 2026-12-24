@@ -13,6 +13,7 @@ local spawnDirector = require("ge/extensions/soturineChaosRandomizer/spawnDirect
 local uiPublisher = require("ge/extensions/soturineChaosRandomizer/uiPublisher")
 local vehicleDNAStorage = require("ge/extensions/soturineChaosRandomizer/vehicleDNAStorage")
 
+local scenarios = 0
 local clock = type(os.clockhp) == "function" and os.clockhp or os.clock
 
 local function percentile(sorted, ratio)
@@ -30,6 +31,7 @@ local function measure(name, iterations, callback, counters)
   end
   table.sort(samples)
   counters = type(counters) == "function" and counters() or counters or {}
+  scenarios = scenarios + 1
   print(string.format(
     "SCR_V069_BENCH|%s|%d|%.6f|%.6f|%.6f|%.6f|%.6f|%d|%d|%d",
     name, iterations, total, total / iterations,
@@ -141,4 +143,4 @@ measure("index full rebuild", 20, function()
   assert(contentIndex.build(index, models, configs, 0, {}))
 end)
 
-print("SCR_V069_BENCH_OK 11")
+print("SCR_V069_BENCH_OK " .. scenarios)

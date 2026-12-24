@@ -4,12 +4,14 @@
 
 - Production Lua must remain compatible with BeamNG.drive 0.39 and the Lua 5.1 fixture runner. BeamNG 0.40 modules (`core_multiseat`, `gameplay_seatOccupants`, `core_vehicle_configTarget`) are read with `rawget` and an explicit single-player fallback.
 - The HUD App is a native Vue 3 Runtime UI app. Runtime code must not use CDNs, remote assets, `node_modules`, source maps, or raw Sass.
-- Release compatibility targets BeamNG 0.40.4; 0.39.4 and 0.39.2.1 remain historical live evidence and 0.39.3 is the minimum documented Runtime UI baseline. `testedGameVersions` lists only builds executed live with the published ZIP.
+- Release compatibility targets BeamNG 0.41; 0.40.4 stays source-checked history, 0.39.4 and 0.39.2.1 remain historical live evidence and 0.39.3 is the minimum documented Runtime UI baseline. `testedGameVersions` lists only builds executed live with the published ZIP.
 - Every local player is protected, not only player 0: occupancy covers all `core_multiseat` players and seat presences, and unreadable occupancy is never free. Implicit part-manager calls are used only while no foreign config target would redirect them.
 - Only `lua/`, `ui/`, `settings/`, `locales/` (when present), `mod_info/` (when present), `COMPATIBILITY.json`, `LICENSE`, `NOTICE`, and `VERSION` may enter the mod ZIP.
 
 ## Evidence
 
+- `tools/live_run.py` proves command effects in the headless game only; it is recorded apart from owner sessions and proves no rendering, input or HUD App result.
+- A mock of a BeamNG function copies behavior observed in the game or its source, never what the caller expects.
 - Automated tests do not prove live gameplay, visuals, controller input, renderer behavior, language rendering, or performance.
 - Test records must distinguish `Automated`, `Executed live`, `Failed`, `Pending`, and `Not applicable`. Missing evidence is never a pass.
 - Never claim D3D11, D3D12, Vulkan, UI scale, safe-zone, controller, or gameplay approval without evidence from the exact published ZIP.
@@ -53,7 +55,7 @@
 
 - `VERSION` is the canonical current version; derived metadata is validated against it. Historical version references are not bulk-replaced.
 - `LICENSE` is the legal source of truth (Apache-2.0). README is a stable entry point, CHANGELOG/releases hold history, and ROADMAP contains future work only.
-- Architecture documentation is organized by system. The broad `main.lua` and `apiAdapter.lua` decomposition remains v0.8.0 debt.
+- Architecture documentation is organized by system. `main.lua` only wires coordinators, settings, routing and the public API; coordinators never `require` each other and meet through the `services` table. GE calls live in `host/`, behind the `apiAdapter.lua` façade.
 
 ## Validation and release
 

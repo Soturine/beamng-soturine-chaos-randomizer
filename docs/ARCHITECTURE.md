@@ -11,7 +11,6 @@ flag. `formationEnum` and the UI Race protocol are stable protocol boundaries.
 `vehicleIdentity` adds owner/network/environment/authority evidence to local
 vehicle IDs. `domainOperations` still owns mutation/cleanup authorization and
 rejects remote or unknown-authority cleanup.
-Broad `main.lua` composition remains v0.8.0 decomposition debt.
 
 Race slots bind generation, episode/slot seeds, concrete vehicle, managed
 handle and placement identity as one lineage. Replacement and cleanup require
@@ -22,13 +21,37 @@ The GE Lua backend owns game state and safety. The native Runtime UI Vue app is
 a projection and command surface; it never becomes authoritative for vehicle
 identity, ownership, generation, or persistence.
 
-## Bootstrap
+## Composition
 
-`soturineChaosRandomizer.lua` loads the extension. `main.lua` currently wires
-modules, public compatibility methods, update hooks, event ingress, and state
-publication. BeamNG access is isolated behind `apiAdapter.lua` and focused
-adapters. This composition root is deliberately conservative but remains the
-largest architectural debt.
+`soturineChaosRandomizer.lua` loads the extension. `main.lua` creates the shared
+state, wires the modules below, and keeps settings, action routing and the
+public API. It holds no operation logic.
+
+| Module | Owns |
+| --- | --- |
+| `operationLifecycle` | start, target binding, waits, terminal result, cancellation |
+| `chaosCoordinator` | Random Car, Scramble, Full Random, Undo |
+| `raceCoordinator`, `aiCoordinator` | Race slots and placement; AI, routes, recordings |
+| `garageCoordinator`, `dnaApplication`, `lockCoordinator` | DNA library; applying a DNA; locks |
+| `vehicleSafety`, `recoveryCoordinator` | evidence before acceptance; rollback |
+| `vehicleEvents`, `runtimeUpdateLoop` | BeamNG callbacks; per-frame work |
+| `contentRegistry`, `statePublisher` | content index; state sent to the HUD App |
+
+Each module is built with `create(ctx)`. Coordinators never `require` each
+other: they call `services.<name>.<function>`, looked up at call time. A test
+rejects circular requires and direct links between coordinators.
+
+`apiAdapter.lua` is one table over six modules in `host/`: `core` (safe calls),
+`session` (clock, pause), `registry` (content), `vehicleReader`, `vehicleWriter`
+and `persistence`. No other file calls BeamNG vehicle or storage functions,
+except the focused spawn, AI and preview adapters.
+
+## One clock
+
+Deadlines are stored and checked with `host/session.clock`, sampled once per
+frame by `timeSource`. BeamNG can freeze for a minute inside one frame while it
+loads a vehicle, so a frame adds at most one second. AI waits use simulation
+time instead, and stop while the game is paused.
 
 ## Operation lifecycle
 
@@ -145,10 +168,5 @@ behavior. Python validates documents, topology, package policy, fixtures, and
 release gates. Sanitized 0.39.4 fixtures are automated evidence; only the owner
 can turn versioned live cases into BeamNG results.
 
-## v0.8.0 debt
-
-The planned decomposition is: `main.lua` → bootstrap/routing,
-`chaosCoordinator`, `raceGenerationCoordinator`, `garageCoordinator`, shared
-`operationLifecycle`, `runtimeUpdateLoop`, `eventRouter`, `statePublisher`, and
-focused `apiAdapter` services. None of that decomposition is claimed in the
-current release.
+`tools/live_run.py` runs the built ZIP in the installed game without a window.
+Its results prove command effects, not rendering or input.

@@ -15,7 +15,7 @@ For a bug, first search existing issues and reduce the report to the smallest ve
 
 ## Development environment
 
-Use Python 3.10+, Node.js 24, and Lua 5.1 (or BeamNG's shipped console). Interactive testing targets BeamNG 0.40.4; 0.39 remains the declared minimum.
+Use Python 3.10+, Node.js 24, and Lua 5.1 (or BeamNG's shipped console). Interactive testing targets BeamNG 0.41; 0.39 remains the declared minimum.
 
 ```powershell
 npm ci --ignore-scripts

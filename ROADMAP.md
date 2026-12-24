@@ -3,29 +3,24 @@
 This file contains future work only. Completed behavior and release evidence
 belong in [CHANGELOG.md](CHANGELOG.md) and [versioned testing](docs/testing/).
 
-## v0.8.0 — coordinator decomposition
+## After the 0.41 owner session
 
-- Reduce `main.lua` to bootstrap, lifecycle wiring, and public routing.
-- Extract `chaosCoordinator`, `raceGenerationCoordinator`, and
-  `garageCoordinator` with explicit command boundaries.
-- Share one `operationLifecycle` for start, cancel, timeout, cleanup, and
-  terminal publication.
-- Separate `runtimeUpdateLoop`, `eventRouter`, and `statePublisher`.
-- Decompose `apiAdapter` by registry, vehicle identity, mutation, persistence,
-  and host integration capability.
-- Add a separately validated BeamMP adapter for discovery, server authority and
-  replication; the current release only provides the fail-closed identity envelope.
-- Replace remaining compatibility facades after migration and live evidence.
-- Give the AI Director glue in `main.lua` (dispatch, Vehicle Lua mode probe,
-  confirmation) an integration seam; today it is covered only at module level.
+- Promote the headless evidence of v0.8.0 to owner evidence with the published
+  ZIP: HUD App on screen, controller, renderers and a long session.
+- Promote split-screen protection to live evidence with two physical players.
+- Qualify the Starlander (4x4 and 6x6) and North Cascades, whose road graph and
+  slopes nobody has tried with Race.
+- Decide which tuning is a driver preference that Scramble should leave alone,
+  such as force-feedback strength.
 
-## After the 0.40 owner session
+## Next
 
-- Promote split-screen protection from source-contract evidence to live
-  evidence with two physical players, and extend it to any further local
-  multiplayer API BeamNG adds.
-- Decide whether the Lua runner should emit JUnit/CTRF results so external
-  assurance tools see individual Lua cases.
+- Split `raceCoordinator` once the Race flow has more live coverage.
+- Catalogs for Russian, Polish, German, French, Turkish, Simplified Chinese,
+  Ukrainian, Czech and Swedish, each one reviewed by a speaker.
+- A separately validated BeamMP adapter for discovery, server authority and
+  replication; today the mod only refuses what it cannot prove it owns.
+- Store a part once in Vehicle DNA instead of also listing it as a dependency.
 
 ## Later
 

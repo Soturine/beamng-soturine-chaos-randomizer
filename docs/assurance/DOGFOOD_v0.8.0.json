@@ -1,0 +1,31 @@
+{
+  "schema": "soturine-dogfood-feedback/1",
+  "consumer": {"project": "beamng-soturine-chaos-randomizer", "baseline": "fccc561", "revision": "49e8046", "date": "2026-12-24"},
+  "instruments": [
+    {"name": "assertiva", "version": "1.3.7", "revision": "bbaa5b1", "revisionAfter": "ef2367f"},
+    {"name": "derivanta-engine", "version": "0.1.0", "revision": "e0e9d81", "revisionAfter": "b8d92d6"}
+  ],
+  "runs": [
+    {"instrument": "assertiva", "command": "audit <v0.7.12>", "exit": 0, "seconds": 17, "findings": 6},
+    {"instrument": "assertiva", "command": "audit <v0.8.0> --junit-xml lua-junit.xml", "exit": 0, "seconds": 18, "runId": "a14bd741e18047db", "findings": 5, "language": "lua 142/199", "importedCases": {"passed": 491, "provenance": "EXTERNAL_UNVERIFIED"}},
+    {"instrument": "derivanta-engine", "command": "inspect <v0.7.12> --maintainability", "exit": 0, "findings": 23},
+    {"instrument": "derivanta-engine", "command": "inspect <v0.8.0> --maintainability", "exit": 0, "findingsBeforeFix": 507, "findingsAfterFix": 21}
+  ],
+  "findingReview": [
+    {"instrument": "assertiva", "code": "FALSE_GREEN_CANDIDATE", "test": "test_beamng_api_boundary", "verdict": "accepted", "action": "test asserts how many files it read"},
+    {"instrument": "assertiva", "code": "CI_ONLY_CHECK", "verdict": "valid_expected"},
+    {"instrument": "assertiva", "code": "LOCAL_CHECK_POSSIBLY_RUN_BY_CI_SCRIPT", "verdict": "valid_expected"},
+    {"instrument": "assertiva", "code": "CI_TESTS_RUN_THROUGH_SCRIPT", "verdict": "valid_expected"},
+    {"instrument": "assertiva", "code": "UNCLASSIFIED_VERIFICATION", "verdict": "valid_limitation"},
+    {"instrument": "assertiva", "code": "ARTIFACT_LINEAGE_UNKNOWN", "verdict": "partly_valid"},
+    {"instrument": "derivanta-engine", "code": "lua_unreferenced", "count": 7, "verdict": "accepted", "action": "removed"}
+  ],
+  "upstream": [
+    {"target": "assertiva", "change": "https://github.com/Soturine/Assertiva/pull/49", "items": ["AXR-01", "AXR-14"], "state": "merged", "commit": "ef2367f"},
+    {"target": "derivanta-engine", "change": "pull request 32", "items": ["lua registries iterated by another file"], "state": "merged", "commit": "b8d92d6"}
+  ],
+  "notRun": [
+    {"what": "mutation testing of the mod", "reason": "Lua is not supported"},
+    {"what": "independent review of the upstream fixes", "reason": "same author and reviewer"}
+  ]
+}
