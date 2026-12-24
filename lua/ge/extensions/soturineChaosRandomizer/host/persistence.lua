@@ -24,12 +24,21 @@ local MIGRATION_REPORT_PATH = "/settings/soturineChaosRandomizer/migration-repor
 local MIGRATION_REPORT_BACKUP_PATH = "/settings/soturineChaosRandomizer/migration-report.last-known-good.json"
 local OBSOLETE_REGISTRY_CACHE_PATH = "/settings/soturineChaosRandomizer/cache/catalog-v1.json"
 
+-- Files that this session wrote and read back: known to be good without reading them.
+local checkedFiles = {}
+
+local function moveFile(from, to)
+  local ok, result = pcall(function() return FS:renameFile(from, to) end)
+  return ok and result == 0
+end
+
 local function transactionalStore(path, backupPath, value, previous, failureCode)
   if type(jsonReadFile) ~= "function" or type(jsonWriteFile) ~= "function" then
     return false, core.errorValue(failureCode, "Transactional JSON persistence is unavailable")
   end
   local ok, result = transactionalJSON.store({
-    path = path, backupPath = backupPath, value = util.deepCopy(value), previous = util.deepCopy(previous),
+    path = path, backupPath = backupPath, value = value, previous = previous,
+    move = checkedFiles[path] and moveFile or nil,
     read = function(readPath)
       local worked, readValue = pcall(jsonReadFile, readPath)
       return worked, worked and readValue or nil
@@ -39,6 +48,7 @@ local function transactionalStore(path, backupPath, value, previous, failureCode
       return worked and written ~= false
     end,
   })
+  checkedFiles[path] = ok or nil
   if ok then return true, result end
   return false, core.errorValue(failureCode, "Transactional JSON write failed", result)
 end
@@ -126,6 +136,22 @@ local function saveDNALibrary(library, lastKnownGood)
       cause = cause, recovered = true, revision = recovered.revision,
     })
   end
+  local function stored()
+    local readback = read(DNA_LIBRARY_PATH)
+    return type(readback) == "table" and util.deepEqual(readback, library, util.FILE_PRECISION)
+  end
+  local success = {path = DNA_LIBRARY_PATH, backupPath = DNA_BACKUP_PATH, verified = true}
+  -- See transactionalJSON: a file checked in this session becomes the backup as it is.
+  if checkedFiles[DNA_LIBRARY_PATH] and moveFile(DNA_LIBRARY_PATH, DNA_BACKUP_PATH) then
+    if write(DNA_LIBRARY_PATH, library) and stored() then return true, success end
+    checkedFiles[DNA_LIBRARY_PATH] = nil
+    if moveFile(DNA_BACKUP_PATH, DNA_LIBRARY_PATH) then
+      return false, core.errorValue("dna_storage_recovered", "Vehicle DNA write failed; last-known-good was restored", {
+        cause = "dna_storage_primary_write_failed", recovered = true,
+      })
+    end
+    return recover("dna_storage_primary_write_failed")
+  end
   if type(lastKnownGood) == "table" and not write(DNA_BACKUP_PATH, lastKnownGood) then
     local primary = read(DNA_LIBRARY_PATH)
     if type(primary) == "table" and util.deepEqual(primary, lastKnownGood, util.FILE_PRECISION) then
@@ -136,11 +162,9 @@ local function saveDNALibrary(library, lastKnownGood)
     return recover("dna_storage_backup_write_failed")
   end
   if not write(DNA_LIBRARY_PATH, library) then return recover("dna_storage_primary_write_failed") end
-  local readback = read(DNA_LIBRARY_PATH)
-  if type(readback) ~= "table" or not util.deepEqual(readback, library, util.FILE_PRECISION) then
-    return recover("dna_storage_primary_readback_failed")
-  end
-  return true, {path = DNA_LIBRARY_PATH, backupPath = DNA_BACKUP_PATH, verified = true}
+  if not stored() then return recover("dna_storage_primary_readback_failed") end
+  checkedFiles[DNA_LIBRARY_PATH] = true
+  return true, success
 end
 
 local function loadLineupLibrary()

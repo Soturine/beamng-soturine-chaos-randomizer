@@ -269,6 +269,47 @@ tests.v081_one_damaged_vehicle_does_not_hide_the_others = function()
   equal(harness.preservedLibrary.kind, "something else")
 end
 
+tests.v090_a_checked_file_becomes_the_backup_without_being_rewritten = function()
+  local oldRead, oldWrite, oldFS = rawget(_G, "jsonReadFile"), rawget(_G, "jsonWriteFile"), rawget(_G, "FS")
+  local files, writes, broken = {}, {}, false
+  _G.jsonReadFile = function(path) return util.deepCopy(files[path]) end
+  _G.jsonWriteFile = function(path, value)
+    writes[#writes + 1] = path
+    files[path] = pipelineHarness.gameFile(value)
+    if broken then files[path].revision = -1 end
+    return true
+  end
+  _G.FS = {renameFile = function(_, from, to)
+    if files[from] == nil then return -1 end
+    files[to], files[from] = files[from], nil
+    return 0
+  end}
+  local results = {}
+  local function save(revision, previous) return {adapter.saveDNALibrary({revision = revision}, {revision = previous})} end
+  local primary, backup = adapter.DNA_LIBRARY_PATH, adapter.DNA_BACKUP_PATH
+  results[1] = save(1, 0)
+  writes = {}
+  results[2] = save(2, 1)
+  local quick, afterSecond = #writes, {files[primary].revision, files[backup].revision}
+  broken = true
+  results[3] = save(3, 2)
+  broken = false
+  local afterFailure = files[primary].revision
+  results[4] = save(4, 2)
+  local afterLast = {files[primary].revision, files[backup].revision}
+  -- The first save of a session still checks what was there.
+  files, writes = {}, {}
+  adapter.saveLineupLibrary({revision = 1}); adapter.saveLineupLibrary({revision = 2})
+  local lineupWrites, lineupFiles = #writes, 0
+  for _ in pairs(files) do lineupFiles = lineupFiles + 1 end
+  _G.jsonReadFile, _G.jsonWriteFile, _G.FS = oldRead, oldWrite, oldFS
+  equal(results[1][1], true); equal(results[2][1], true); equal(quick, 1)
+  equal(afterSecond[1], 2); equal(afterSecond[2], 1)
+  equal(results[3][1], false); equal(results[3][2].code, "dna_storage_recovered"); equal(afterFailure, 2)
+  equal(results[4][1], true); equal(afterLast[1], 4); equal(afterLast[2], 2)
+  equal(lineupWrites, 2); equal(lineupFiles, 2)
+end
+
 tests.dna_adapter_loads_last_known_good_explicitly = function()
   local oldRead = rawget(_G, "jsonReadFile")
   _G.jsonReadFile = function(path)
