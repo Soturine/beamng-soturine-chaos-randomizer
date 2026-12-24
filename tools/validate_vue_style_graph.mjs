@@ -141,6 +141,7 @@ async function resolveReference(report, appRoot, sourceFile, reference, kind) {
 }
 
 function ruleBodies(css, selector) {
+  css = css.replace(/\/\*[\s\S]*?\*\//g, "")
   const result = []
   const pattern = /([^{}]+)\{([^{}]*)}/g
   let match
