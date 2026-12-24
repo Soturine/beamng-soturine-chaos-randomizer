@@ -5,7 +5,7 @@ local M = {}
 local EXTENSION = "soturineChaosRandomizer"
 local RESULT, DONE = "/scr_live_results.json", "/scr_live_done.json"
 
-local clock, routine, sequence = 0, nil, 0
+local clock, simulated, frames, routine, sequence = 0, 0, 0, nil, 0
 local state = {}
 local report = {cases = {}, notes = {}}
 
@@ -31,6 +31,16 @@ local function waitFor(limit, predicate)
   return nil
 end
 local function pause(seconds) waitFor(seconds) end
+-- Vehicles live in simulated time, which runs slower than real time on a busy machine.
+local function simulate(seconds, predicate)
+  local target = simulated + seconds
+  local value
+  waitFor(seconds * 12, function()
+    value = predicate and predicate()
+    return value or simulated >= target
+  end)
+  return value
+end
 
 local function snapshot() mod().requestState(); return state end
 local function idle(limit)
@@ -162,6 +172,13 @@ local function managed()
   for _, item in ipairs(snapshot().aiDirector and state.aiDirector.vehicles or {}) do list[#list + 1] = item end
   return list
 end
+local function statuses()
+  local list = {}
+  for _, item in ipairs(managed()) do
+    list[#list + 1] = {status = item.status, reason = item.reason, speed = speedOf(item.vehicleId)}
+  end
+  return list
+end
 local function placeEvent(evidence)
   if #managed() > 0 then return end
   local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
@@ -175,13 +192,14 @@ case("AI_ROAM", "Opponents really drive, pause, resume and stop", function(evide
   local accepted, code = send("startAIQuickPreset", "Roam")
   evidence.start, evidence.details = result().code, result().details
   check(accepted and result().success, "AI did not start: " .. tostring(code))
-  check(waitFor(20, function()
+  check(simulate(8, function()
     local running = 0
     for _, item in ipairs(managed()) do if item.status == "running" then running = running + 1 end end
+    evidence.states = statuses()
     return running == #managed() and running > 0
   end), "AI was never confirmed by the vehicles")
   local top = {}
-  waitFor(25, function()
+  simulate(20, function()
     local moving = 0
     for _, item in ipairs(managed()) do
       top[item.handle] = math.max(top[item.handle] or 0, speedOf(item.vehicleId))
@@ -193,23 +211,23 @@ case("AI_ROAM", "Opponents really drive, pause, resume and stop", function(evide
   local moved = 0
   for _, speed in pairs(top) do evidence.topSpeeds[#evidence.topSpeeds + 1] = speed; if speed > 3 then moved = moved + 1 end end
   check(moved > 0, "no opponent moved")
-  send("pauseManagedAI"); pause(8)
+  send("pauseManagedAI"); simulate(8)
   evidence.paused = {}
   for _, item in ipairs(managed()) do
     table.insert(evidence.paused, {status = item.status, speed = speedOf(item.vehicleId)})
     check(item.status == "paused", "pause left " .. tostring(item.status))
   end
-  send("resumeManagedAI"); pause(4)
+  send("resumeManagedAI"); simulate(4)
   local resumed = 0
   for _, item in ipairs(managed()) do if item.status == "running" then resumed = resumed + 1 end end
   evidence.resumed = resumed
   check(resumed > 0, "resume did not restart any opponent")
-  send("stopManagedAI"); pause(6)
+  send("stopManagedAI"); simulate(6)
   for _, item in ipairs(managed()) do check(item.status == "stopped", "stop left " .. tostring(item.status)) end
 end)
 
 case("AI_FOLLOW", "Opponents follow the player's vehicle", function(evidence)
-  check(send("startAIQuickPreset", "Convoy"), "convoy refused"); pause(6)
+  check(send("startAIQuickPreset", "Convoy"), "convoy refused"); simulate(6)
   evidence.states = {}
   for _, item in ipairs(managed()) do
     table.insert(evidence.states, {status = item.status, reason = item.reason, speed = speedOf(item.vehicleId)})
@@ -223,7 +241,7 @@ case("AI_RECORDED", "A route driven by the player is recorded and replayed", fun
   check(send("setAIRecording", true), "recording refused")
   local before = positionOf(player)
   getObjectByID(player):queueLuaCommand('ai.setMode("random"); ai.setSpeedMode("set"); ai.setSpeed(8)')
-  pause(15)
+  simulate(20)
   getObjectByID(player):queueLuaCommand('ai.setMode("disabled")')
   evidence.driven = before:distance(positionOf(player))
   check(send("setAIRecording", false), "stop refused")
@@ -245,8 +263,8 @@ end)
 
 case("HUMAN", "Entering an opponent takes it away from the AI", function(evidence)
   local player, target = playerId(), managed()[1]
-  check(target, "no opponent"); check(send("startAIQuickPreset", "Roam"), "start refused"); pause(4)
-  be:enterVehicle(0, getObjectByID(target.vehicleId)); pause(3)
+  check(target, "no opponent"); check(send("startAIQuickPreset", "Roam"), "start refused"); simulate(4)
+  be:enterVehicle(0, getObjectByID(target.vehicleId)); simulate(3)
   evidence.seated = playerId() == target.vehicleId
   for _, item in ipairs(managed()) do if item.handle == target.handle then evidence.status, evidence.reason = item.status, item.reason end end
   local accepted = send("removeManagedVehicle", target.handle); pause(1)
@@ -293,9 +311,10 @@ local function runAll()
   report.renderer = "null (headless)"
   for _, item in ipairs(cases) do
     if next(wanted) == nil or wanted[item.id] or item.id == "BOOT" then
-      local evidence, started = {}, clock
+      local evidence, started, simStart, frameStart = {}, clock, simulated, frames
       local ok, failure = xpcall(item.run, function(message) return debug.traceback(tostring(message), 2) end, evidence)
       report.cases[#report.cases + 1] = {id = item.id, title = item.title, passed = ok, seconds = clock - started,
+        simulatedSeconds = simulated - simStart, framesPerSecond = (frames - frameStart) / math.max(0.001, clock - started),
         failure = not ok and tostring(failure):match("^[^\n]+") or nil, trace = not ok and tostring(failure) or nil, evidence = evidence}
       note((ok and "PASS " or "FAIL ") .. item.id .. (ok and "" or ": " .. tostring(failure):match("^[^\n]+")))
       save()
@@ -304,8 +323,8 @@ local function runAll()
   end
 end
 
-function M.onUpdate(dtReal)
-  clock = clock + dtReal
+function M.onUpdate(dtReal, dtSim)
+  clock, simulated, frames = clock + dtReal, simulated + (dtSim or 0), frames + 1
   if not routine or coroutine.status(routine) == "dead" then return end
   local ok, failure = coroutine.resume(routine)
   if not ok then report.fatal = tostring(failure); note("FATAL " .. report.fatal) end

@@ -505,7 +505,7 @@ function M.create(ctx)
     if active.replayGeneration then C.completeReplayGeneration(active, safetyOrError); return end
     local completionMessage
     if safetyOrError.status == "not_applicable" then
-      active.warnings[#active.warnings + 1] = "Prop safety validation is not applicable; this result does not claim a controllable vehicle."
+      util.appendUnique(active.warnings, "Prop safety validation is not applicable; this result does not claim a controllable vehicle.")
       completionMessage = "Chaos complete; prop control is not validated"
     end
     local removed = 0
@@ -629,7 +629,7 @@ function M.create(ctx)
     if not operationState.isCurrent(runtime.state, active.token) then return end
     if active.recoveryOnly then services.operation.guardMutationWrite(active, "paint"); return end
     if not runtime.capabilities.scramblePaint then
-      active.warnings[#active.warnings + 1] = "Paint randomization was skipped because paint read/write capability is unavailable."
+      util.appendUnique(active.warnings, "Paint randomization was skipped because paint read/write capability is unavailable.")
       active.stageReasons = active.stageReasons or {}
       active.stageReasons.paint = "paint_capability_unavailable"
       active.paintLedger = paintCoverageLedger.create({}, nil, false, {
@@ -727,7 +727,7 @@ function M.create(ctx)
       active.tuningDiscoveryStopReason = "tuning_discovery_limit_reached"
       active.stageReasons = active.stageReasons or {}
       active.stageReasons.tuning = active.tuningDiscoveryStopReason
-      active.warnings[#active.warnings + 1] = "Tuning discovery stopped at its bounded pass limit."
+      util.appendUnique(active.warnings, "Tuning discovery stopped at its bounded pass limit.")
       diagnosticsModule.write(runtime.diagnostics, "W", active.tuningDiscoveryStopReason, {
         pass = pass, limit = active.coverageLimits.maxTuningDiscoveryPasses,
         variableCount = #util.sortedKeys(snapshot.variables or {}),
@@ -857,7 +857,7 @@ function M.create(ctx)
     if not operationState.isCurrent(runtime.state, active.token) then return end
     if active.recoveryOnly then services.operation.guardMutationWrite(active, "tuning"); return end
     if not runtime.capabilities.scrambleTuning then
-      active.warnings[#active.warnings + 1] = "Tuning randomization was skipped because tuning read/write capability is unavailable."
+      util.appendUnique(active.warnings, "Tuning randomization was skipped because tuning read/write capability is unavailable.")
       active.stageReasons = active.stageReasons or {}
       active.stageReasons.tuning = "tuning_capability_unavailable"
       active.tuningLedger.finalReadBack = true
@@ -940,8 +940,7 @@ function M.create(ctx)
           active.nonFatalPartial = true
           active.preserveCurrentResult = true
           active.stageReasons.parts = "parts_tree_unavailable_warning"
-          active.warnings[#active.warnings + 1] =
-            "The parts tree remained unreadable; the current stable vehicle was preserved without fallback."
+          util.appendUnique(active.warnings, "The parts tree remained unreadable; the current stable vehicle was preserved without fallback.")
           active.slotLedger.limitReason = "parts_tree_unavailable"
           slotCoverageLedger.markFinalParts(active.slotLedger, {})
           diagnosticsModule.write(runtime.diagnostics, "W", "parts_tree_unavailable_nonfatal", {
@@ -1008,12 +1007,10 @@ function M.create(ctx)
       return
     elseif safetyAction == "accept_partial" then
       active.nonFatalPartial = true
-      active.warnings[#active.warnings + 1] =
-        "Parts safety remained uncertain; partial-result policy preserved the bounded result."
+      util.appendUnique(active.warnings, "Parts safety remained uncertain; partial-result policy preserved the bounded result.")
     elseif safetyAction == "accept_warning" then
       active.nonFatalPartial = true
-      active.warnings[#active.warnings + 1] =
-        "The stable parts result was accepted with warnings by the selected chaos policy."
+      util.appendUnique(active.warnings, "The stable parts result was accepted with warnings by the selected chaos policy.")
     elseif safetyAction == "policy_rejected" then
       local ruleId = safetyResult.safetyReasons and safetyResult.safetyReasons.acceptance
         or safetyResult.chaosAcceptance or "policy_requirements_not_satisfied"
@@ -1224,8 +1221,7 @@ function M.create(ctx)
       active.slotLedger.limitReason = "parts_reload_hard_limit"
       active.convergence.limitReason = "parts_reload_hard_limit"
       active.stageReasons.parts = "coverage_limit_parts_reload_hard_limit"
-      active.warnings[#active.warnings + 1] =
-        "Part mutation stopped at the bounded reload limit; the last coherent result was preserved."
+      util.appendUnique(active.warnings, "Part mutation stopped at the bounded reload limit; the last coherent result was preserved.")
       operationState.transition(runtime.state, "tuning", false)
       C.startTuning(active)
       return

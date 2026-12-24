@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "modVersion": "0.7.12",
-  "primaryBeamNGTarget": "0.40.4",
+  "modVersion": "0.8.0",
+  "primaryBeamNGTarget": "0.41",
   "minimumBeamNGVersion": "0.39",
   "testedGameVersions": [],
   "liveValidationStatus": "Pending owner validation",

@@ -24,6 +24,18 @@ local function compare(left, right)
   return 0
 end
 
+-- A target of "0.41" covers its hotfixes; "0.41.2" means that exact patch.
+local function matchesTarget(detected, target)
+  local a, b = tuple(detected), tuple(target)
+  if not a or not b then return false end
+  local index = 0
+  for _ in target:gmatch("%d+") do
+    index = index + 1
+    if index <= 4 and a[index] ~= b[index] then return false end
+  end
+  return true
+end
+
 local function evaluate(metadata, detected)
   metadata = type(metadata) == "table" and metadata or {}
   local primary = metadata.primaryBeamNGTarget
@@ -36,7 +48,7 @@ local function evaluate(metadata, detected)
     warnings[#warnings + 1] = "The running BeamNG.drive version could not be detected."
   else
     local targetOrder, minimumOrder = compare(detected, primary), compare(detected, minimum)
-    if targetOrder == 0 then
+    if matchesTarget(detected, primary) then
       state = "primary_target"
     elseif minimumOrder and minimumOrder < 0 then
       state = "older_unsupported"

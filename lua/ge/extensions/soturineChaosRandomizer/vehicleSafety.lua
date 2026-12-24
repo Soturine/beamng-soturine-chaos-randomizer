@@ -135,14 +135,12 @@ function M.create(ctx)
     active.safetyContinuation = nil
     if action == "accept_partial" then
       active.nonFatalPartial = true
-      active.warnings[#active.warnings + 1] =
-        "Safety evidence remained incomplete after bounded readback; the partial-result policy preserved the vehicle."
+      util.appendUnique(active.warnings, "Safety evidence remained incomplete after bounded readback; the partial-result policy preserved the vehicle.")
       return true, result
     end
     if action == "accept_warning" then
       active.nonFatalPartial = true
-      active.warnings[#active.warnings + 1] =
-        "The stable result was accepted with warnings by the selected chaos policy."
+      util.appendUnique(active.warnings, "The stable result was accepted with warnings by the selected chaos policy.")
       return true, result
     end
     if action == "policy_rejected" then
@@ -255,8 +253,7 @@ function M.create(ctx)
         safeToContinue = true, readError = util.deepCopy(snapshot), storages = {},
       }
       active.warnings = active.warnings or {}
-      active.warnings[#active.warnings + 1] =
-        "Combustion-fuel metadata/read-back was unavailable; the randomized vehicle was preserved."
+      util.appendUnique(active.warnings, "Combustion-fuel metadata/read-back was unavailable; the randomized vehicle was preserved.")
       diagnosticsModule.write(runtime.diagnostics, "W", "fuel_floor_readback_unavailable",
         active.energyGuardReport, true)
       return false
@@ -287,8 +284,7 @@ function M.create(ctx)
       active.energyGuardUncertain = true
       active.energyGuardReport.status = "uncertain_warning"
       active.warnings = active.warnings or {}
-      active.warnings[#active.warnings + 1] =
-        "Combustion-fuel storage could not be correlated confidently; no destructive fallback was applied."
+      util.appendUnique(active.warnings, "Combustion-fuel storage could not be correlated confidently; no destructive fallback was applied.")
       diagnosticsModule.write(runtime.diagnostics, "W", "fuel_floor_unresolved_nonfatal",
         active.energyGuardReport, true)
       return false
@@ -300,8 +296,7 @@ function M.create(ctx)
       active.energyGuardReport.status = "correction_unconfirmed_warning"
       active.energyGuardReport.correctionAttempts = active.energyGuardAttempts - 1
       active.warnings = active.warnings or {}
-      active.warnings[#active.warnings + 1] =
-        "The combustion-fuel floor correction could not be confirmed; the current randomized result was preserved."
+      util.appendUnique(active.warnings, "The combustion-fuel floor correction could not be confirmed; the current randomized result was preserved.")
       diagnosticsModule.write(runtime.diagnostics, "W", "fuel_floor_correction_unconfirmed",
         active.energyGuardReport, true)
       return false
@@ -531,8 +526,7 @@ function M.create(ctx)
         source = "bounded_vehicle_lua_probe", attempts = guard.attempts,
         lastEvidence = util.deepCopy(guard.lastEvidence), lastError = util.deepCopy(guard.lastError),
       }
-      active.warnings[#active.warnings + 1] =
-        "Engine-fluid runtime evidence was unavailable after eight bounded requests; no fluid-safety claim is made."
+      util.appendUnique(active.warnings, "Engine-fluid runtime evidence was unavailable after eight bounded requests; no fluid-safety claim is made.")
       diagnosticsModule.write(runtime.diagnostics, "W", "engine_fluid_probe_unavailable",
         util.deepCopy(active.engineFluidReport), true)
       return true

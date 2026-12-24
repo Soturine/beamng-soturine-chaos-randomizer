@@ -542,4 +542,14 @@ tests.v080_fuel_capacity_is_read_from_the_named_storage_section = function()
   equal(report.storages[1].capacity, 90); equal(report.storages[1].status, "confirmed"); truthy(report.confirmed)
 end
 
+tests.v080_a_hotfix_of_the_target_is_the_target = function()
+  local broad = {primaryBeamNGTarget = "0.41", minimumBeamNGVersion = "0.39"}
+  equal(compatibility.evaluate(broad, "0.41.0.0.332972").compatibilityState, "primary_target")
+  equal(compatibility.evaluate(broad, "0.41.2.0.340000").compatibilityState, "primary_target")
+  equal(compatibility.evaluate(broad, "0.42.0.0").compatibilityState, "newer_unverified")
+  equal(compatibility.evaluate(broad, "0.40.6").compatibilityState, "supported_legacy")
+  broad.primaryBeamNGTarget = "0.41.0"
+  equal(compatibility.evaluate(broad, "0.41.2.0").compatibilityState, "newer_unverified")
+end
+
 return tests
