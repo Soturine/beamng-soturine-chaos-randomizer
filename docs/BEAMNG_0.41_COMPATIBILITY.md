@@ -33,7 +33,7 @@ copies the observed behavior; **Pending** = nobody has seen it.
 | C05 | `partmgmt.lua`, `traffic.lua`, `traffic/vehicle.lua`, `main.lua` changed (0.40.5) | part and tuning writes, spawn | signature change | functions the mod calls keep name, arguments and return | source diff; live Scramble, Undo, Full Random | Live |
 | C06 | Hide User Interface, `ui/visibility.lua` (0.40.6) | HUD app | app left blank after showing the UI again | N/A in code: the host hides the layer and does not unmount the app | mounted lifecycle tests | Pending |
 | C07 | Unspecified security improvements (0.40.6) | command bridge, imports | removed API | no function used by the mod was removed; imports stay bounded and inert | command parity, import limits | Source |
-| C08 | Hirochi Starlander: 44 configurations, `Truck`, 4x4 and 6x6 (0.41) | content index, scanner, validator | excluded or misjudged | no model-specific code; classified by its own metadata | index of all 127 models; class tests | Live index; mutation Pending |
+| C08 | Hirochi Starlander: 44 configurations, `Truck`, 4x4 and 6x6 (0.41) | content index, scanner, validator | excluded or misjudged | no model-specific code; classified by its own metadata | index of all 127 models; class tests; Scramble, Undo and Restore on a 4x4 and a 6x6 | Live |
 | C09 | WL-40, `Heavy Machinery`, 11 configurations (0.41) | Random Car and Race pools | machine picked as a racing opponent | kept out of Balanced races; own switch in Custom | `content` suite; Random Car, Scramble and Undo on a WL-40 | Live |
 | C10 | Mobile car crusher, `Trailer`; large crusher, `Prop` (0.41) | Random Car and Race pools | trailer picked as a car | trailers and props filtered by declared type, also per configuration | `content` suite | Contract |
 | C11 | Content hidden by the game (`isAuxiliary`, test rigs, traffic stand-ins) | content index | invisible or broken pick | same rule as the game's own selector | `content` suite | Live index |
@@ -61,6 +61,7 @@ tests had agreed with the code; running the game disproved them.
 | G06 | An air-cooled engine publishes a coolant mass of 0 | judged unsafe | not a failure |
 | G07 | Loading a vehicle can freeze the game for over a minute inside one frame | the freeze used up the operation deadline | at most one second of a frame counts |
 | G08 | `onAiRouteDone(vehicleID)` passes only the ID | finish order not detected | handled |
+| G09 | The vehicle AI holds a car behind a parked one, for as long as it is there | queued cars never finished a race | a car queued behind a finished one has finished |
 
 ## Known upstream issues that can look like mod faults
 
@@ -72,5 +73,5 @@ supported load. The mod works around none of these.
 ## Still needs a person at the game
 
 Renderers (D3D11, D3D12, Vulkan), controller and wheel navigation, two players
-in split-screen, Starlander mutation, North Cascades, and the HUD App
+in split-screen, North Cascades, and the HUD App
 as drawn by the game.

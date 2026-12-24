@@ -70,6 +70,30 @@ local function parts(id)
   return data and data.config and jsonEncode(data.config.partsTree or data.config.parts or {}) or ""
 end
 
+-- What is fitted in each slot. The tree also carries descriptions and
+-- highlights, which are not a difference between two cars.
+local function fitted(id)
+  local result, data = {}, extensions.core_vehicle_manager.getVehicleData(id)
+  local function walk(node, path)
+    result[path] = node.chosenPartName or ""
+    for slot, child in pairs(node.children or {}) do walk(child, path .. "/" .. slot) end
+  end
+  walk(data.config.partsTree, "")
+  return result
+end
+-- Slots that differ, as "path: before -> after".
+local function differences(before, after)
+  local list = {}
+  for path, name in pairs(before) do
+    if (after[path] or "") ~= name then list[#list + 1] = path .. ": " .. name .. " -> " .. tostring(after[path]) end
+  end
+  for path, name in pairs(after) do
+    if before[path] == nil and name ~= "" then list[#list + 1] = path .. ": nil -> " .. name end
+  end
+  table.sort(list)
+  return list
+end
+
 local cases = {}
 local function case(id, title, callback) cases[#cases + 1] = {id = id, title = title, run = callback} end
 
@@ -132,6 +156,29 @@ case("GARAGE", "A saved DNA restores the same parts after another change", funct
   evidence.code = result().code
   check(result().success, "restore failed: " .. tostring(result().message))
   check(parts(playerId()) == tree, "the restored parts differ")
+end)
+
+-- The vehicle introduced with 0.41, on four and on six wheels.
+case("STARLANDER", "Scramble, Save, Undo and Restore Exact work on the Starlander", function(evidence)
+  for _, config in ipairs({"wagon_hardtop_base", "wagon_hardtop_custom_6x6"}) do
+    if not FS:fileExists("/vehicles/starlander/" .. config .. ".pc") then evidence.skipped = "not installed"; return end
+    core_vehicles.replaceVehicle("starlander", {config = config}); simulate(4)
+    local original, item = fitted(playerId()), {config = config}
+    evidence[#evidence + 1] = item
+    check(send("runAction", "scramble"), "scramble refused"); check(idle(120), "scramble never finished")
+    item.scramble = result().code; check(result().success, config .. " scramble: " .. tostring(item.scramble))
+    local scrambled = fitted(playerId())
+    item.changedParts = #differences(original, scrambled); check(item.changedParts > 0, "no part changed")
+    check(send("saveVehicleDNA", config), "save refused: " .. tostring(result().code)); check(idle(30), "save never finished")
+    local saved = snapshot().garage.entries[1]
+    check(saved and saved.modelKey == "starlander", "the DNA is not listed")
+    check(send("runAction", "undo"), "undo refused"); check(idle(120), "undo never finished")
+    item.undo, item.undoLeft = result().code, differences(original, fitted(playerId()))
+    check(result().success and #item.undoLeft == 0, "undo did not bring the parts back")
+    check(send("restoreVehicleDNA", saved.id, "exact"), "restore refused: " .. tostring(result().code)); check(idle(120), "restore never finished")
+    item.restore, item.restoreLeft = result().code, differences(scrambled, fitted(playerId()))
+    check(result().success and #item.restoreLeft == 0, "restore: " .. tostring(item.restore))
+  end
 end)
 
 local lineupSlots

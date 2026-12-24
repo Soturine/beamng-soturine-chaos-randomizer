@@ -13,8 +13,9 @@ Related: [0.41 impact matrix](../../BEAMNG_0.41_COMPATIBILITY.md),
 `tools/live_run.py` starts the installed game without a window, with its own user
 folder, the built ZIP and a small runner extension that calls the same commands
 as the HUD App. It answers "does the command have its effect in the real game",
-not "does the screen look right". Six runs were made; each failure was traced to
-a cause, fixed, covered by a test that fails without the fix, and run again.
+not "does the screen look right". Each failure was traced to a cause. Defects of
+the mod were fixed, covered by a test that fails without the fix, and run again;
+a few failures came from the runner itself and only the runner changed.
 
 Words used: **Live** = seen in those runs; **Contract** = automated test only;
 **Pending** = nobody has seen it.
@@ -32,11 +33,12 @@ Words used: **Live** = seen in those runs; **Contract** = automated test only;
 | Race generation | BROKEN with the player at the wheel | the slot took the player's vehicle as its target | opponents generated, player and camera untouched | Live |
 | Formation Preview | WORKS (drawn frame reported) | - | unchanged | Live, frame counter only |
 | Position All | UNVERIFIED | - | one command places every slot | Live |
-| AI presets | UNVERIFIED | - | mode confirmed from the vehicle | Live for Follow and Roam; the rest Contract |
-| Route loop, laps, finish order | BROKEN | loop never reached the vehicle; start taken for finish | fixed | Contract |
+| AI presets | UNVERIFIED | - | mode confirmed from the vehicle | Live for Roam, Convoy, Destination, Route and Recorded; the rest Contract |
+| Route loop, laps, finish order | BROKEN | loop never reached the vehicle; start taken for finish; queued cars never finished | fixed | Live for laps and first place; full order Contract |
 | Recorded route | BROKEN | opponents teleported to the start of the path | each starts from its own position | Live |
 | Human enters an opponent | UNVERIFIED | - | AI released, removal refused | Live |
 | Remove all | WORKS | - | only owned vehicles removed | Live |
+| Hirochi Starlander, 4x4 and 6x6 | not tried | - | Scramble, Undo, Save and Restore Exact | Live |
 | Long sessions | BROKEN on slow computers | loading freezes used up deadlines | freezes are excluded | Live and Contract |
 | Interface update cost | 173 ms with six saved cars | whole library serialized twice per update | no serialization | Measured |
 | Locks, compare, packages, import, export | WORKS_WITH_EVIDENCE | - | limits raised to real sizes | Contract |
@@ -78,6 +80,7 @@ misleading, P3 = cost or upkeep. Every fix has a test in `tests/lua/cases`.
 | F24 | P2 | i18n | nine requested languages have no catalog | deferred: the project does not ship unreviewed machine translation; English is shown | - |
 | F25 | P2 | AI | started right after Position All, every opponent kept its generation from before the teleport and failed with an internal code | FIXED_VERIFIED | `6086b2e` |
 | F26 | P3 | Tests | the game's console supplies helpers that plain Lua lacks, so a case with a missing mock passed locally and failed in CI | FIXED_VERIFIED | `86bbd4c` |
+| F27 | P2 | AI | with a shared finish, cars held behind the first one to arrive stayed "running" for ever | FIXED (automated test; not seen again live) | `757776c` |
 
 ## Performance
 
@@ -93,6 +96,7 @@ this is a frame rate.
 | Slot scan, 120 slots | 3.8 ms | 3.9 ms | synthetic, best of five |
 | Planning, 2,400 candidates | 1.3 ms | 1.3 ms | synthetic, best of five |
 | Race update, 12 cars, median | 0.026 ms | 0.024 ms | synthetic |
+| One full state update, in the running game, median | not measured | 3.1 ms | real game, headless |
 | Registry cache per session | seconds of freeze | removed | seen in the game |
 
 The scan, planning, index and Race numbers are equal within noise: splitting the
@@ -101,6 +105,5 @@ same code that v0.8.0 had before the fix.
 
 ## Not run
 
-Renderers, controller, wheel, two local players, Starlander mutation, North
-Cascades, Derby Arena, a real session of several hours, and the HUD App on
+Renderers, controller, wheel, two local players, North Cascades, Derby Arena, a real session of several hours, and the HUD App on
 screen. They are listed for the owner in [live results](LIVE_RESULTS.md).
