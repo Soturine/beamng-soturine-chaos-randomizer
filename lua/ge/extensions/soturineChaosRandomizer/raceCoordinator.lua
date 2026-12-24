@@ -928,6 +928,7 @@ function M.create(ctx)
     plan.startedAt = adapter.clock()
     plan.pendingBatch = {}
     if runtime.lineup.current then runtime.lineup.current.placementState = "placing" end
+    if allManaged then ai.stopForPlacement() end
     runtime.spawnDirector.run = plan
     -- Hide the preview while vehicles move; it is rebuilt when placement ends.
     if runtime.racePreviewRequest then runtime.racePreview = nil end

@@ -181,11 +181,13 @@ local function statuses()
   end
   return list
 end
+local function placementEnded() return not ((snapshot().spawnDirector or {}).run or {}).active end
 local function placeEvent(evidence)
   if #managed() > 0 then return end
   local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
   evidence.placement = code
-  waitFor(90, function() return not (snapshot().spawnDirector or {}).active end)
+  waitFor(120, placementEnded)
+  evidence.placed = state.spawnDirector.lastResult
 end
 
 case("AI_ROAM", "Opponents really drive, pause, resume and stop", function(evidence)
@@ -235,6 +237,23 @@ case("AI_FOLLOW", "Opponents follow the player's vehicle", function(evidence)
     table.insert(evidence.states, {status = item.status, reason = item.reason, speed = speedOf(item.vehicleId)})
     check(item.status == "running", "convoy vehicle is " .. tostring(item.status) .. "/" .. tostring(item.reason))
   end
+  send("stopManagedAI"); pause(2)
+end)
+
+case("REPOSITION", "Positioning again stops the AI, and it starts again afterwards", function(evidence)
+  check(send("startAIQuickPreset", "Roam"), "start refused"); simulate(4)
+  send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
+  evidence.duringPlacement = {active = not placementEnded(), states = statuses()}
+  if evidence.duringPlacement.active then
+    send("startAIQuickPreset", "Roam"); evidence.early = result().code
+    check(evidence.early == "spawn_director_busy", "AI started while cars were being positioned")
+  end
+  check(waitFor(120, placementEnded), "positioning never ended")
+  evidence.placed = state.spawnDirector.lastResult
+  check(evidence.placed.success, "positioning failed")
+  check(send("startAIQuickPreset", "Roam") and result().success, "AI did not start again"); simulate(6)
+  evidence.after = statuses()
+  for _, item in ipairs(evidence.after) do check(item.status == "running", "after positioning: " .. item.status .. "/" .. tostring(item.reason)) end
   send("stopManagedAI"); pause(2)
 end)
 

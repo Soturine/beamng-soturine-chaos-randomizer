@@ -356,6 +356,11 @@ local function create(ctx)
     if lineup and lineup.active == true then
       return finish(false, "race_formation_not_ready", "Race AI cannot start while opponents are still being generated.")
     end
+    -- Positioning gives every car a new generation; a respawn (no kind) only one.
+    local placement = runtime.spawnDirector and runtime.spawnDirector.run
+    if placement and placement.active and placement.kind then
+      return finish(false, "spawn_director_busy", "Race AI cannot start while opponents are being positioned.")
+    end
     -- Slots are independent: any AI-usable opponent can start while failed or
     -- skipped slots are reported, never used to block the others.
     if lineup and raceManager.summary(lineup).aiReady == 0 then
@@ -482,6 +487,9 @@ local function create(ctx)
     end
     return finish(true, "ai_" .. action, "AI Director " .. action .. " applied", {affected = affected})
   end
+
+  -- Cars moved back to a formation stand still there until AI starts again.
+  function C.stopForPlacement() applyControl("stop") end
 
   -- The map or the extension is going away: nothing recorded or placed on this
   -- map may be used on the next one.

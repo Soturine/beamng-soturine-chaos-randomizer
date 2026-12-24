@@ -482,6 +482,29 @@ tests.v080_paused_game_never_expires_ai_deadlines = function()
   end)
 end
 
+-- Live 0.41 finding: started right after "Position All", every car kept the
+-- generation from before the teleport and failed with an internal code.
+tests.v080_ai_waits_for_the_cars_to_be_positioned = function()
+  withAIWorld(2, function(world)
+    world.runtime.spawnDirector = {run = {active = true, kind = "reposition"}}
+    truthy(not world.ai.startManagedAI({mode = "Roam"}))
+    equal(world.last().code, "spawn_director_busy"); equal(world.status(10), nil)
+    -- One car being respawned does not hold the others back.
+    world.runtime.spawnDirector.run = {active = true}
+    truthy(world.ai.startManagedAI({mode = "Roam"}))
+    world.runtime.spawnDirector.run = {active = false, kind = "reposition"}
+    world.step(6); equal(world.status(10), "running")
+    -- Positioning again ends whatever the cars were doing, also when paused.
+    truthy(world.ai.controlManagedAI("pause")); equal(world.status(11), "paused")
+    world.ai.stopForPlacement()
+    equal(world.status(10), "stopped"); equal(world.status(11), "stopped")
+    truthy(not world.ai.controlManagedAI("resume"))
+    truthy(world.ai.startManagedAI({mode = "Roam"})); world.step(6)
+    world.ai.stopForPlacement(); world.step(1)
+    equal(world.cars[10].ai.mode, "stop")
+  end)
+end
+
 tests.v080_a_human_taking_the_wheel_ends_the_ai = function()
   withAIWorld(2, function(world)
     truthy(world.ai.startManagedAI({mode = "Roam"})); world.step(6)
