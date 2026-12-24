@@ -293,7 +293,24 @@ local function list(state)
   return result
 end
 
+-- For the interface, which never shows the parts of each car.
+local function publicList(state)
+  local result = {}
+  for _, handle in ipairs(state.order) do
+    local entry = state.entries[handle]
+    if entry then
+      local metadata = {}
+      for key, value in pairs(entry.metadata) do
+        if key ~= "config" then metadata[key] = util.deepCopy(value) end
+      end
+      result[#result + 1] = util.copyWith(entry, "metadata", metadata)
+    end
+  end
+  return result
+end
+
 M.create = create
+M.publicList = publicList
 M.register = register
 M.rebind = rebind
 M.respawn = rebind

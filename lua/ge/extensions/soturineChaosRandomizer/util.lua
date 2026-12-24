@@ -24,6 +24,16 @@ local function deepCopy(value, seen)
   return copy
 end
 
+-- Deep copy with one field replaced; the old value of that field is not copied.
+local function copyWith(source, field, value)
+  local result = {}
+  for key, child in pairs(source) do
+    if key ~= field then result[key] = deepCopy(child) end
+  end
+  result[field] = value
+  return result
+end
+
 local function copyArray(source)
   local result = {}
   if type(source) ~= "table" then return result end
@@ -119,6 +129,7 @@ M.sortedKeys = sortedKeys
 M.stableValue = stableValue
 M.arrayContains = arrayContains
 M.shallowMerge = shallowMerge
+M.copyWith = copyWith
 M.roundToStep = roundToStep
 M.normalizeText = normalizeText
 M.deepEqual = deepEqual

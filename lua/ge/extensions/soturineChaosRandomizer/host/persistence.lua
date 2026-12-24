@@ -44,7 +44,8 @@ local function transactionalStore(path, backupPath, value, previous, failureCode
       return worked, worked and readValue or nil
     end,
     write = function(writePath, writeValue)
-      local worked, written = pcall(jsonWriteFile, writePath, util.deepCopy(writeValue), true, nil, true)
+      -- Not indented: the game writes that nine times faster.
+      local worked, written = pcall(jsonWriteFile, writePath, writeValue, false, nil, true)
       return worked and written ~= false
     end,
   })
@@ -117,7 +118,7 @@ local function saveDNALibrary(library, lastKnownGood)
   end
   if type(library) ~= "table" then return false, core.errorValue("dna_library_invalid", "Vehicle DNA library data is invalid") end
   local function write(path, value)
-    local ok, result = pcall(jsonWriteFile, path, util.deepCopy(value), true, nil, true)
+    local ok, result = pcall(jsonWriteFile, path, value, false, nil, true)
     return ok and result ~= false
   end
   local function read(path)

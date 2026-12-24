@@ -396,8 +396,7 @@ local function eligibleModels(index, settings)
       and (settings.includeProps or not model.isProp)
       and not isBlacklisted(index, "model", {modelKey = model.key})
     then
-      local copy = util.deepCopy(model)
-      copy.configs = {}
+      local configs = {}
       for _, config in ipairs(model.configs) do
         if config.valid and not config.isAuxiliary
           and (settings.includeTrailers or not config.isTrailer)
@@ -405,10 +404,10 @@ local function eligibleModels(index, settings)
           and contentAllowed(config.sourceKind, settings.contentFilter)
           and not isBlacklisted(index, "config", {modelKey = config.modelKey, configKey = config.key})
         then
-          copy.configs[#copy.configs + 1] = util.deepCopy(config)
+          configs[#configs + 1] = util.deepCopy(config)
         end
       end
-      if #copy.configs > 0 then result[#result + 1] = copy end
+      if #configs > 0 then result[#result + 1] = util.copyWith(model, "configs", configs) end
     end
   end
   return result

@@ -15,6 +15,62 @@ local root = S.root
 
 local tests = {}
 
+-- The game decodes a part on every read and keeps one record for it until its file changes.
+tests.v090_a_part_is_read_once_until_its_file_changes = function()
+  local core = require("ge/extensions/soturineChaosRandomizer/host/core")
+  local reads, records = 0, {body = {description = "Body"}, wing = {description = "Wing"}, other = {description = "Other"}}
+  local originalIO, originalManager = core.jbeamIO, rawget(_G, "core_vehicle_manager")
+  core.jbeamIO = {
+    getAvailableParts = function() return records end,
+    getPart = function(_, name)
+      reads = reads + 1
+      if name ~= "body" then return {partName = name, hydros = name == "wing" and {} or nil} end
+      return {partName = name, slots2 = {{name = "wing", description = "A wing", allowTypes = {"wing"}, coreSlot = true}}}
+    end,
+  }
+  core_vehicle_manager = {getVehicleData = function()
+    return {ioCtx = {}, config = {partsTree = {chosenPartName = "body", path = "/", children = {
+      wing = {id = "wing", path = "/wing/", chosenPartName = "wing", suitablePartNames = {"wing", "other"}, children = {}},
+    }}}, vdata = {}}
+  end}
+  local first, second, afterFirst, afterSecond, okFirst, okSecond
+  local ran, failure = pcall(withWorld040, {drivers = {[0] = 7}}, function()
+    okFirst, first = adapter.getCurrentSlotSnapshot(7)
+    afterFirst = reads
+    okSecond, second = adapter.getCurrentSlotSnapshot(7)
+    afterSecond = reads
+    records.wing = {description = "Wing"}
+    adapter.getCurrentSlotSnapshot(7)
+  end)
+  core.jbeamIO, core_vehicle_manager = originalIO, originalManager
+  truthy(ran, failure)
+  truthy(okFirst, okFirst or first.message); truthy(okSecond)
+  equal(afterFirst, 3); equal(afterSecond, 3); equal(reads, 4)
+  truthy(util.deepEqual(first.metadataByPath, second.metadataByPath))
+  local slot = second.metadataByPath["/wing/"]
+  equal(slot.coreSlot, true); equal(slot.description, "A wing"); equal(slot.allowTypes[1], "wing")
+  equal(slot.candidateMetadata.wing.roles[1], "steering"); equal(#slot.candidateMetadata.other.roles, 0)
+end
+
+tests.v090_the_interface_does_not_receive_the_parts_of_each_opponent = function()
+  local registry = require("ge/extensions/soturineChaosRandomizer/managedVehicleRegistry")
+  local state = registry.create()
+  registry.register(state, 9, {name = "Car", config = {partsTree = {}}, spawnTransform = {x = 1}})
+  local public, private = registry.publicList(state)[1], registry.list(state)[1]
+  equal(public.metadata.config, nil); equal(public.metadata.name, "Car"); equal(public.vehicleId, 9)
+  truthy(private.metadata.config)
+  public.metadata.spawnTransform.x = 2
+  equal(registry.list(state)[1].metadata.spawnTransform.x, 1)
+end
+
+tests.v090_copy_with_replaces_one_field_and_shares_nothing_else = function()
+  local source = {key = "a", nested = {1}, configs = {1, 2, 3}}
+  local configs = {4}
+  local copy = util.copyWith(source, "configs", configs)
+  equal(copy.configs, configs); equal(#source.configs, 3); equal(copy.key, "a")
+  truthy(copy.nested ~= source.nested); equal(copy.nested[1], 1)
+end
+
 tests.adapter_rejects_false_api_result = function()
   local original = core_vehicle_partmgmt
   core_vehicle_partmgmt = {setPartsTreeConfig = function() return false end}

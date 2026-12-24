@@ -124,9 +124,7 @@ function M.create(ctx)
         end
       end
       if #availableConfigs > 0 then
-        local copy = util.deepCopy(model)
-        copy.configs = availableConfigs
-        availableModels[#availableModels + 1] = copy
+        availableModels[#availableModels + 1] = util.copyWith(model, "configs", availableConfigs)
       end
     end
     models = availableModels

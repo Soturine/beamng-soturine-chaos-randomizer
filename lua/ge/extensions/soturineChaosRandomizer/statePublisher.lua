@@ -354,7 +354,7 @@ function M.create(ctx)
           startedAt = runtime.spawnDirector.run.startedAt,
         } or nil,
         lastResult = util.deepCopy(runtime.spawnDirector.lastResult),
-        managed = managedRegistry.list(runtime.managedVehicles),
+        managed = managedRegistry.publicList(runtime.managedVehicles),
       },
       aiDirector = ai.publicState(),
       performance = C.publicPerformance(),
