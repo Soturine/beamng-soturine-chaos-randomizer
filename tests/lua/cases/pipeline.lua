@@ -895,14 +895,15 @@ tests.v080_race_slot_never_starts_on_the_players_vehicle = function()
     targets[#targets + 1] = {vehicleId = targetVehicleId, placed = placement ~= nil, background = background}
     return replace(modelKey, config, targetVehicleId, placement, background)
   end
-  local saved = {core_camera = rawget(_G, "core_camera"), Engine = rawget(_G, "Engine")}
+  local saved = {core_camera = rawget(_G, "core_camera"), Engine = rawget(_G, "Engine"), vec3 = rawget(_G, "vec3")}
+  _G.vec3 = function(x, y, z) return {x = x, y = y, z = z} end
   _G.core_camera = {getPosition = function() return {x = 0, y = 0, z = 2} end, getForward = function() return {x = 0, y = 1, z = 0} end}
   _G.Engine = {castRay = function(from) return {pt = {x = from.x, y = from.y, z = 0}, norm = {x = 0, y = 0, z = 1}} end}
   local started = harness.main.createChaosLineup({count = 2, preset = "Custom", participationMode = "spectator"})
   local reason = harness.main.requestState().lastResult.code
   for _ = 1, 10 do if #targets > 0 then break end pipelineHarness.advance(harness, 0.1, nil, 1) end
   local first = harness.main.requestState().lineup.current.competitors[1]
-  _G.core_camera, _G.Engine = saved.core_camera, saved.Engine
+  _G.core_camera, _G.Engine, _G.vec3 = saved.core_camera, saved.Engine, saved.vec3
   truthy(started, reason)
   equal(first.failureCode, nil)
   equal(#targets, 1, "the first opponent was never requested")

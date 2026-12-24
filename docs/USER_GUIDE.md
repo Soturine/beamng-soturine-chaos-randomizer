@@ -19,11 +19,27 @@ Random seed mode generates fresh entropy. Fixed mode reuses the entered seed. Re
 
 Protect Critical Parts is conservative metadata protection, not a drivability guarantee. Combustion fuel tanks are verified at no less than 10% capacity. Batteries, N2O, air, hydraulic, and unknown storages are not modified by that floor.
 
-## Other areas
+## Garage
 
-- Garage stores and compares explicit Vehicle DNA snapshots.
-- Race generates competitors sequentially and preserves historical Lineup data compatibility.
-- Placement previews and spawns verified saved vehicles.
-- AI Director controls only confirmed managed targets when the necessary BeamNG capability is available.
+Save keeps the car made by the last operation. If that car could not be
+captured, Save is unavailable and says why; it never stores an earlier car.
+Restore Exact brings back the same parts, tuning and paint, or tells you what is
+missing. The library holds up to 100 cars or 8 MB, about 75 randomized cars.
+
+## Race, step by step
+
+1. **Setup.** Choose how many opponents and a preset, then Generate. You can stay
+   in your car; opponents are made one at a time. *Balanced* leaves out trailers,
+   props and heavy machinery. *Custom* lets you allow heavy machinery.
+2. **Formation.** Show preview, choose the shape and origin, then Position All
+   once.
+3. **Behavior.** Follow, Convoy, Chase, Flee, Traffic, Roam, Swarm, Destination,
+   Route or Recorded route. For a recorded route, drive your own car with
+   *Record my route* first, for more than a few meters.
+4. **Start.** Each opponent shows its status, lap, progress and finishing place.
+   Loop closes the route and needs a number of laps.
+
+An opponent that you or another player enters is yours: its AI stops, and Remove,
+Position All and Regenerate leave it alone.
 
 See the [feature guides](features/), [installation](INSTALLATION.md), and [troubleshooting](TROUBLESHOOTING.md).

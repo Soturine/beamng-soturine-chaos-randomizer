@@ -13,6 +13,17 @@ local function setting(name)
   return value ~= "" and value or nil
 end
 
+-- BeamNG's console also defines engine helpers such as vec3. A case has to mock
+-- the ones it needs, or it would pass there and fail on plain Lua 5.1 (CI).
+local STANDARD = {}
+for name in ([[_G _VERSION assert bit collectgarbage coroutine debug dofile error gcinfo getfenv
+  getmetatable io ipairs jit load loadfile loadstring math module newproxy next os package pairs pcall
+  print rawequal rawget rawset require select setfenv setmetatable string table tonumber tostring type
+  unpack xpcall SCR_TEST_ROOT SCR_TEST_SUITES SCR_TEST_FILTER]]):gmatch("%S+") do STANDARD[name] = true end
+local engineHelpers = {}
+for name in pairs(_G) do if not STANDARD[name] then engineHelpers[#engineHelpers + 1] = name end end
+for _, name in ipairs(engineHelpers) do rawset(_G, name, nil) end
+
 local support = require("tests/lua/support")
 local filter, requested = setting("SCR_TEST_FILTER"), setting("SCR_TEST_SUITES")
 local selected = {}

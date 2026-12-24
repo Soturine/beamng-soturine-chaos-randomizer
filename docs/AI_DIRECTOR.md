@@ -63,8 +63,8 @@ matching the installed API contract. Aggression is clamped to the audited
 0.3–1 range. Lane and vehicle avoidance are passed only as the installed
 string flags.
 
-Start delay and stagger produce separate real-time start timestamps so a group
-does not start on one frame. Start all, Pause all, Resume all, Stop all, and
+Start delay and stagger produce separate start times so a group does not start on one
+frame. All AI waits use simulation time and stop while the game is paused. Start all, Pause all, Resume all, Stop all, and
 Reset all operate across the bounded director registry. Reset also clears the
 route editor; stop/reset clean the temporary destination marker. Finish actions
 are Stop, Apply brakes (the audited stop behavior), Keep driving, Loop, and
