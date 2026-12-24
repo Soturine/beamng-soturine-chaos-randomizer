@@ -3,7 +3,7 @@
     <img src="../../assets/branding/fox-64.png" alt="" aria-hidden="true" />
     <div class="scr-brand">
       <strong>{{ t('app.brandShort') }}</strong>
-      <span><em>{{ t('app.subtitle') }}</em> <b class="scr-version">v{{ core.extensionVersion || '0.8.1' }}</b></span>
+      <span><em>{{ t('app.subtitle') }}</em> <b class="scr-version">v{{ core.extensionVersion || '0.9.0' }}</b></span>
     </div>
     <button type="button" class="is-icon" :aria-label="layout.compact ? t('app.expand') : t('app.compact')" :title="layout.compact ? t('app.expand') : t('app.compact')" @click="$emit('toggle-compact')"><i class="scr-chevron" :class="{ 'is-up': !layout.compact }" aria-hidden="true"></i></button>
     <button type="button" class="is-icon" :class="{ 'is-active': layout.activeTab === 'settings' }" :aria-label="t('app.settings')" :title="t('app.settings')" @click="$emit('settings')">⚙</button>

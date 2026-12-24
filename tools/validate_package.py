@@ -83,6 +83,12 @@ REQUIRED_PATHS = {
     "locales/translations/pt_PT/soturineChaosRandomizer.translation.json",
     "locales/translations/es_ES/soturineChaosRandomizer.translation.json",
     "locales/translations/es_419/soturineChaosRandomizer.translation.json",
+    "locales/translations/de_DE/soturineChaosRandomizer.translation.json",
+    "locales/translations/fr_FR/soturineChaosRandomizer.translation.json",
+    "locales/translations/pl_PL/soturineChaosRandomizer.translation.json",
+    "locales/translations/ru_RU/soturineChaosRandomizer.translation.json",
+    "locales/translations/zh_Hans/soturineChaosRandomizer.translation.json",
+    "locales/translations/zh_Hant/soturineChaosRandomizer.translation.json",
 }
 REQUIRED_ROOTS = {"lua", "ui", "settings", "locales"}
 FORBIDDEN_COMPONENTS = {

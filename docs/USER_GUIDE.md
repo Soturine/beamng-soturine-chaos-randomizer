@@ -1,5 +1,15 @@
 # User guide
 
+## Find your way
+
+The app has three tabs: Chaos, Garage and Events. The gear opens the settings;
+press it again to go back. The arrow beside it switches to the compact version,
+which has every tab and every step of an event. Drag the edge of the app in
+BeamNG's UI Apps editor to resize it.
+
+The app uses the language of the game. To choose another one, press the gear;
+the language is the first setting.
+
 ## Start an operation
 
 Open the Chaos tab and choose Random Car, Scramble, or Full Random. The app shows the logical target, current concrete candidate, phase, readback, coverage, recovery, and progress. Normal operation should not require pausing.
@@ -28,11 +38,11 @@ missing. The library holds up to 100 cars or 8 MB, about 75 randomized cars.
 
 ## Race, step by step
 
-1. **Setup.** Choose how many opponents and a preset, then Generate. You can stay
+1. **Cars.** Choose how many opponents and a preset, then Generate. You can stay
    in your car; opponents are made one at a time. *Balanced* leaves out trailers,
    props and heavy machinery. *Custom* lets you allow heavy machinery.
-2. **Formation.** Show preview, choose the shape and origin, then Position All
-   once.
+2. **Formation.** Choose a drawing, then press Place all once. Show preview marks
+   the places on the ground first.
 3. **Behavior.** Follow, Convoy, Chase, Flee, Traffic, Roam, Swarm, Destination,
    Route or Recorded route. For a recorded route, drive your own car with
    *Record my route* first, for more than a few meters.

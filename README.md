@@ -26,8 +26,8 @@ native Runtime UI Vue app.
 
 ## Current UI
 
-The app has four destinations: Chaos, Garage, Events, and Settings. It uses
-BeamNG Runtime UI components, controller/UINav navigation, an actual compact
+The app has three tabs, Chaos, Garage and Events, and its settings behind the
+gear. It speaks twelve languages. It uses BeamNG Runtime UI components, controller/UINav navigation, an actual compact
 presentation, localized status messages, and technical identifiers only in
 explicit diagnostic views. Normal height follows useful content by default,
 while an explicit user-sized AppHost remains stable. Layout responds to measured

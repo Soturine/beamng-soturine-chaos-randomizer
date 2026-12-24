@@ -2,6 +2,21 @@
 
 All notable changes are documented here using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - Unreleased
+
+### Added
+
+- Nine languages: Deutsch, Français, Polski, Русский, Українська, Čeština, Svenska, Türkçe and 中文（简体）, besides English, Português (Brasil) and Español. The app follows the language of BeamNG, and the settings offer all twelve. The nine new ones still need a review by native speakers.
+- Formations are chosen from small drawings that show your car and as many opponents as you asked for.
+- Compact mode has its own controls for every tab and for each of the four steps of an event.
+
+### Changed
+
+- The whole interface was redrawn: one main action per screen, three tabs, and the settings behind the gear, which also brings you back to where you were.
+- The garage is a grid of pictures with one button per car. Everything else about a car is one press away.
+- Settings are closed sections that show their current choice. The language comes first.
+- The app adapts when you drag its size, from 300 px on.
+
 ## [0.8.1] - 2026-12-24
 
 Fixes from the first owner session of v0.8.0.

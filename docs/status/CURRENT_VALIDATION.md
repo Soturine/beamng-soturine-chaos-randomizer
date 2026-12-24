@@ -1,12 +1,12 @@
 # Current validation
 
-Current release: **0.8.1 experimental prerelease**, targeting BeamNG.drive 0.41
+Current release: **0.9.0 experimental prerelease**, targeting BeamNG.drive 0.41
 (minimum 0.39). Automated validation runs through `npm run verify` (static, UI,
 Lua and Python contracts, then the deterministic package).
 
-Owner live status for v0.8.1: **Pending owner validation; not executed**. Use
+Owner live status for v0.9.0: **Pending owner validation; not executed**. Use
 the exact downloaded release asset and record results in
-[v0.8.1 live results](../testing/v0.8.1/LIVE_RESULTS.md).
+[v0.9.0 live results](../testing/v0.9.0/LIVE_RESULTS.md).
 
 The v0.8.0 owner session (BeamNG 0.41.0.0, Direct3D 11): 2 executed / 1 passed /
 1 failed / 16 pending. Race generation passed and Position All failed. See
