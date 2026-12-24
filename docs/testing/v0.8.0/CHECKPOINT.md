@@ -6,9 +6,9 @@ Where the work stands, for whoever continues it.
 | --- | --- |
 | Audit against v0.7.12 and BeamNG 0.41 | done, [audit report](AUDIT_REPORT.md) |
 | Fixes and coordinators | done, `npm run verify` passes locally and in CI |
-| Real game, headless | 19 scenarios passed on the release bytes, [live results](LIVE_RESULTS.md) |
+| Real game, headless | 19 scenarios passed on the release bytes; one needed a second run, [live results](LIVE_RESULTS.md) |
 | Dogfood of the owner's tools | done, [dogfood report](../../assurance/DOGFOOD_v0.8.0.md) |
-| Publication | the GitHub release `v0.8.0` is the record |
+| Publication | done; the downloaded ZIP, its checksum and manifest were compared and run in the game |
 | Owner session | 18 cases pending |
 
 ## Next, in order

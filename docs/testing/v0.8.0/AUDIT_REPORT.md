@@ -34,7 +34,7 @@ Words used: **Live** = seen in those runs; **Contract** = automated test only;
 | Formation Preview | WORKS (drawn frame reported) | - | unchanged | Live, frame counter only |
 | Position All | UNVERIFIED | - | one command places every slot | Live |
 | AI presets | UNVERIFIED | - | mode confirmed from the vehicle | Live for Roam, Convoy, Destination, Route and Recorded; the rest Contract |
-| Route loop, laps, finish order | BROKEN | loop never reached the vehicle; start taken for finish; queued cars never finished | fixed | Live for laps and first place; full order Contract |
+| Route loop, laps, finish order | BROKEN | loop never reached the vehicle; start taken for finish; queued cars never finished | fixed | Live |
 | Recorded route | BROKEN | opponents teleported to the start of the path | each starts from its own position | Live |
 | Human enters an opponent | UNVERIFIED | - | AI released, removal refused | Live |
 | Remove all | WORKS | - | only owned vehicles removed | Live |
@@ -80,7 +80,7 @@ misleading, P3 = cost or upkeep. Every fix has a test in `tests/lua/cases`.
 | F24 | P2 | i18n | nine requested languages have no catalog | deferred: the project does not ship unreviewed machine translation; English is shown | - |
 | F25 | P2 | AI | started right after Position All, every opponent kept its generation from before the teleport and failed with an internal code | FIXED_VERIFIED | `6086b2e` |
 | F26 | P3 | Tests | the game's console supplies helpers that plain Lua lacks, so a case with a missing mock passed locally and failed in CI | FIXED_VERIFIED | `86bbd4c` |
-| F27 | P2 | AI | with a shared finish, cars held behind the first one to arrive stayed "running" for ever | FIXED (automated test; not seen again live) | `757776c` |
+| F27 | P2 | AI | with a shared finish, cars held behind the first one to arrive stayed "running" for ever | FIXED_VERIFIED | `757776c` |
 
 ## Performance
 

@@ -81,5 +81,18 @@ in one run, the Starlander in a separate one.
 still. A separate run looked inside two of them: the vehicle AI had a valid plan
 with a target speed near zero, and another parked car, the player's or an opponent's, was a few meters away. This
 is BeamNG's own "avoid cars" behavior. Version 0.8.0 counts a car queued behind
-one that already finished as finished. That rule has an automated test; the
-situation did not come up again in the last run.
+one that already finished as finished; the runs of the published ZIP below show
+it.
+
+### The published ZIP
+
+After publication, the ZIP was downloaded from the release and run again (same
+SHA-256 as above). 18 of 19 scenarios passed in one run.
+
+- **Destination:** all three opponents finished in 26 s, in places 1, 2 and 3;
+  the second and third by the queue rule.
+- **Route with loop: failed in that run**, no lap in 120 s. It started with the
+  three cars still parked nose to tail at the previous finish, and the route
+  needs them to turn around. Started from a fresh formation it passed, with two
+  laps for one car; the scenario now does that. The other two opponents did not
+  complete a lap, as in "Cars that wait".

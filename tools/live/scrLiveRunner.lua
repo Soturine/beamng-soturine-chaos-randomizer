@@ -229,8 +229,8 @@ local function statuses()
   return list
 end
 local function placementEnded() return not ((snapshot().spawnDirector or {}).run or {}).active end
-local function placeEvent(evidence)
-  if #managed() > 0 then return end
+local function placeEvent(evidence, again)
+  if #managed() > 0 and not again then return end
   local accepted, code = send("startLineupSpawn", {mode = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
   evidence.placement = code
   waitFor(120, placementEnded)
@@ -355,6 +355,8 @@ case("AI_DESTINATION", "Opponents drive to a point placed with the camera and fi
 end)
 
 case("AI_ROUTE", "A route with loop counts laps", function(evidence)
+  -- From a fresh formation: cars still parked in a queue at a finish block each other.
+  placeEvent(evidence, true)
   send("editAIRoute", "clear"); commands.setFreeCamera(0)
   for _, point in ipairs(roadAhead({15, 45})) do
     lookAt(point); check(send("addAIRoutePoint"), "point refused: " .. tostring(result().code))
