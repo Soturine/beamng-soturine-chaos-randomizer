@@ -48,4 +48,36 @@ screenshot.
 
 ## Headless runs of the real game
 
-Pending: not run yet for v0.9.0.
+These runs use the installed 0.41.0.0 game (build 332972) without a window and
+with an isolated profile. They show what a command does to the vehicles. They do
+not show the HUD App, input, renderers or frame rate, and they do not count as
+owner cases above.
+
+Package: SHA-256
+`1f2413893613e62f75782e211b80d8b77531dfe9112b3699d64933cbb649f2ff`. All 23
+scenarios on Small Island passed in one run, and the long vehicles on Grid,
+Small, Pure in a second one, where the start and card scenarios were repeated.
+
+| Scenario | What was seen |
+| --- | --- |
+| Boot and index | no Lua error; 127 models and 1,817 configurations |
+| Game languages | the 14,802 texts of the game are still there; no language that does not exist is listed; the name of the mod is found in each language it has |
+| Mod card | name, description, author, version and picture are found |
+| Random Car, Scramble, Undo, Full Random | one vehicle before, one after; parts change and come back |
+| Save, Scramble, Restore Exact | the same parts come back |
+| Starlander, 4x4 and 6x6 | Scramble changed 126 and 216 slots; Undo and Restore Exact brought back every one |
+| Restore every car in the garage | 3 of 3 exact |
+| Race, 3 opponents | 3 of 3 ready, named after their car; the player stayed in place; the bar stayed below 100% until the last car |
+| Formation Preview | reported as rendered, then hidden; nobody has seen it on a screen |
+| Position All again, near the old places | three times in a row, 3 of 3 positioned, damage 0 |
+| Roam, pause, resume, stop | 3 of 3 confirmed, drove, paused, resumed and stopped |
+| Convoy behind the player | 3 of 3 confirmed |
+| Position again while they drive | the AI stops; an early start is refused with a message; it starts again afterwards |
+| Destination, from a start on the road | 3 of 3 started and finished, in places 1, 2 and 3 |
+| Route with loop, 192 m | two laps, one lap and one lap in 96 s |
+| Record a route, replay it | recorded over 55 m driven; every opponent began from its own place |
+| Enter an opponent | its AI is released; Remove is refused |
+| Remove all | only the player's car is left |
+| Published state | about 101 KB; median 3.9 ms per full update |
+| Background spawn probe | the player keeps the seat |
+| Long vehicles | six vehicles of 4.7 to 12.6 m, a bus among them, placed one by one, and the opponents in three formations, all less than 1 cm from their place |
