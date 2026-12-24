@@ -516,6 +516,30 @@ tests.restore_exact_uses_one_transaction_and_strict_readback = function()
   equal(state.lastResult.details.verified, true)
 end
 
+tests.v081_restore_waits_for_a_vehicle_that_cannot_be_checked_yet = function()
+  local harness = pipelineHarness.new()
+  truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
+  truthy(harness.main.saveVehicleDNA("Slow Fixture"))
+  local id = harness.main.requestState().garage.entries[1].id
+  local read, unread = harness.adapter.getCurrentSlotSnapshot, 0
+  harness.adapter.getCurrentSlotSnapshot = function(...)
+    if unread < 1 and harness.main.requestState().operationState == "validating" then
+      unread = unread + 1
+      return false, harness.adapter.errorValue("missing_parts_tree", "the game is still loading the parts")
+    end
+    return read(...)
+  end
+  truthy(harness.main.restoreVehicleDNA(id, "exact", false))
+  pipelineHarness.confirmReplacement(harness)
+  while harness.pendingParts do pipelineHarness.confirmParts(harness) end
+  if harness.pendingTuning then pipelineHarness.confirmTuning(harness) end
+  pipelineHarness.advance(harness, 0.5, nil, 8)
+  equal(unread, 1)
+  local state = harness.main.requestState()
+  equal(state.lastResult.code, "dna_restore_exact")
+  equal(state.lastResult.success, true)
+end
+
 tests.restore_exact_failure_rolls_back_original_state = function()
   local harness = pipelineHarness.new()
   truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
