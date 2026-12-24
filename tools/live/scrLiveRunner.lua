@@ -149,11 +149,12 @@ case("RACE", "A Race generates and places opponents without moving the player", 
 end)
 
 case("PREVIEW", "The formation preview can be shown and hidden", function(evidence)
-  check(send("previewLineupSpawn", {mode = "GRID", count = 3, enabled = true}), "preview refused"); pause(1)
+  check(send("previewLineupSpawn", {mode = "GRID", count = 3, previewEnabled = true}), "preview refused"); pause(1)
   evidence.state = snapshot().racePreview and state.racePreview.state
   evidence.code = result().code
-  send("previewLineupSpawn", {mode = "GRID", count = 3, enabled = false}); pause(0.5)
+  send("previewLineupSpawn", {mode = "GRID", count = 3, previewEnabled = false}); pause(0.5)
   evidence.hidden = snapshot().racePreview and state.racePreview.state or "none"
+  check(evidence.hidden == "none", "the preview stayed visible")
 end)
 
 local function managed()

@@ -27,7 +27,7 @@ local COMPATIBILITY_PATH = "/COMPATIBILITY.json"
 local CONTENT_ALIASES_PATH = "/settings/soturineChaosRandomizer/contentAliases.json"
 local MIGRATION_REPORT_PATH = "/settings/soturineChaosRandomizer/migration-report.json"
 local MIGRATION_REPORT_BACKUP_PATH = "/settings/soturineChaosRandomizer/migration-report.last-known-good.json"
-local REGISTRY_CACHE_PATH = "/settings/soturineChaosRandomizer/cache/catalog-v1.json"
+local OBSOLETE_REGISTRY_CACHE_PATH = "/settings/soturineChaosRandomizer/cache/catalog-v1.json"
 
 local jbeamIO
 local entropySequence = 0
@@ -261,6 +261,23 @@ local function getCurrentVehicleObject(expectedVehicleId, allowBackgroundTarget)
     return false, errorValue("unsupported_api", "The active vehicle function is unavailable")
   end
   return safeCall("getPlayerVehicle", function() return getPlayerVehicle(0) end)
+end
+
+-- vdata.energyStorage only lists {type, name}. Capacity, energy type and the
+-- starting level live in the section with the storage's own name, and BeamNG
+-- merges both (lua/vehicle/energyStorage.lua) before creating the tank.
+local function energyStorageRecords(vdata)
+  vdata = type(vdata) == "table" and vdata or {}
+  local records = {}
+  for key, storage in pairs(type(vdata.energyStorage) == "table" and vdata.energyStorage or {}) do
+    local record = util.deepCopy(storage)
+    if type(record) == "table" and type(record.name) == "string" and type(vdata[record.name]) == "table" then
+      record = util.shallowMerge(record, vdata[record.name])
+      record.name = storage.name
+    end
+    records[key] = record
+  end
+  return records
 end
 
 local function getCurrentVehicleData(expectedVehicleId, allowBackgroundTarget)
@@ -873,7 +890,7 @@ local function getVerificationState(expectedVehicleId, allowBackgroundTarget)
   local okVehicleData, vehicleData = getCurrentVehicleData(vehicleId, allowBackgroundTarget)
   local vdata = okVehicleData and type(vehicleData.vdata) == "table" and vehicleData.vdata or {}
   local powertrainEvidence = type(vdata.powertrain) == "table" and util.deepCopy(vdata.powertrain) or nil
-  local energyStorages = type(vdata.energyStorage) == "table" and util.deepCopy(vdata.energyStorage) or nil
+  local energyStorages = type(vdata.energyStorage) == "table" and energyStorageRecords(vdata) or nil
   if not okVehicleData then readErrors.vehicleDataById = util.deepCopy(vehicleData) end
   local observation = util.shallowMerge({}, primary)
   observation = util.shallowMerge(observation, {
@@ -1047,7 +1064,7 @@ local function getTuningSnapshot(expectedVehicleId, allowBackgroundTarget)
   return true, {
     variables = util.deepCopy(data.vdata and data.vdata.variables or {}),
     values = util.deepCopy(data.config and data.config.vars or {}),
-    energyStorages = util.deepCopy(data.vdata and data.vdata.energyStorage or {}),
+    energyStorages = energyStorageRecords(data.vdata),
   }
 end
 
@@ -1415,9 +1432,27 @@ local function logRecord(level, event, details)
   log(level or "D", LOG_TAG, tostring(event or "event") .. detailText)
 end
 
-local function clock()
+local function rawClock()
   if type(os.clockhp) == "function" then return os.clockhp() end
   return os.clock()
+end
+
+-- Loading a vehicle can freeze the game for a minute inside a single frame, and
+-- nothing here can observe or act meanwhile. Operation clocks therefore advance
+-- by at most this much per frame, so a freeze never uses up a deadline that
+-- counts how long BeamNG was given to answer. Bounded: frames keep coming.
+local MAX_FRAME_ADVANCE = 1
+local frameRaw, frameClock = nil, nil
+
+local function clock()
+  local raw = rawClock()
+  if frameRaw == nil then return raw end
+  return frameClock + math.min(math.max(0, raw - frameRaw), MAX_FRAME_ADVANCE)
+end
+
+local function beginFrame()
+  frameClock = clock()
+  frameRaw = rawClock()
 end
 
 local function getPauseState()
@@ -1477,55 +1512,16 @@ end
 local function loadCompatibilityMetadata() return readMetadata(COMPATIBILITY_PATH, "compatibility_metadata_unavailable") end
 local function loadContentAliases() return readMetadata(CONTENT_ALIASES_PATH, "content_aliases_unavailable") end
 
-local function loadRegistryCache()
-  if type(jsonReadFile) ~= "function" then return false, errorValue("registry_cache_read_unavailable", "Registry cache read is unavailable") end
-  local ok, value = pcall(jsonReadFile, REGISTRY_CACHE_PATH)
-  if not ok or type(value) ~= "table" then return false, errorValue("registry_cache_missing", "Registry cache is missing or malformed") end
-  local encodedBytes = 0
-  if type(jsonEncode) == "function" then
-    local encodedOk, encoded = pcall(jsonEncode, value)
-    if encodedOk and type(encoded) == "string" then encodedBytes = #encoded end
-  end
-  return true, util.deepCopy(value), encodedBytes
-end
-
-local function saveRegistryCache(value)
-  if type(jsonWriteFile) ~= "function" or type(jsonReadFile) ~= "function" then
-    return false, errorValue("registry_cache_write_unavailable", "Registry cache persistence is unavailable")
-  end
-  local ok, written = pcall(jsonWriteFile, REGISTRY_CACHE_PATH, util.deepCopy(value), true, nil, true)
-  if not ok or written == false then return false, errorValue("registry_cache_write_failed", "Registry cache write failed") end
-  local readOk, readback = pcall(jsonReadFile, REGISTRY_CACHE_PATH)
-  if not readOk or type(readback) ~= "table" or not util.deepEqual(readback, value) then
-    return false, errorValue("registry_cache_readback_failed", "Registry cache readback did not match")
-  end
-  return true, {path = REGISTRY_CACHE_PATH}
-end
-
-local function invalidateRegistryCache()
-  if FS == nil or type(FS.removeFile) ~= "function" then return false, "registry_cache_delete_unavailable" end
+-- Versions up to 0.7.12 wrote a 13 MB catalogue here that was always above
+-- the 4 MB read limit: it cost seconds per session and never hit once.
+local function removeObsoleteRegistryCache()
+  if FS == nil then return false end
   local ok, removed = pcall(function()
-    if type(FS.fileExists) == "function" and not FS:fileExists(REGISTRY_CACHE_PATH) then return true end
-    local value = FS:removeFile(REGISTRY_CACHE_PATH)
-    return value == 0 or value == true
+    if not FS:fileExists(OBSOLETE_REGISTRY_CACHE_PATH) then return false end
+    FS:removeFile(OBSOLETE_REGISTRY_CACHE_PATH)
+    return true
   end)
-  return ok and removed == true, ok and "registry_cache_invalidated" or "registry_cache_delete_failed"
-end
-
-local function activeModsFingerprintSource()
-  local values = {}
-  if type(core_modmanager) == "table" and type(core_modmanager.getMods) == "function" then
-    local ok, mods = pcall(core_modmanager.getMods)
-    if ok and type(mods) == "table" then
-      for key, mod in pairs(mods) do
-        if type(mod) == "table" and mod.active ~= false and mod.enabled ~= false then
-          values[#values + 1] = tostring(mod.modname or mod.name or key) .. "@" .. tostring(mod.version or "")
-        end
-      end
-    end
-  end
-  table.sort(values)
-  return #values > 0 and table.concat(values, "|") or "active_mods_unavailable"
+  return ok and removed == true
 end
 
 M.errorValue = errorValue
@@ -1583,10 +1579,8 @@ M.entropy = entropy
 M.getGameVersion = getGameVersion
 M.loadCompatibilityMetadata = loadCompatibilityMetadata
 M.loadContentAliases = loadContentAliases
-M.loadRegistryCache = loadRegistryCache
-M.saveRegistryCache = saveRegistryCache
-M.invalidateRegistryCache = invalidateRegistryCache
-M.activeModsFingerprintSource = activeModsFingerprintSource
+M.removeObsoleteRegistryCache = removeObsoleteRegistryCache
+M.beginFrame = beginFrame
 M.getVerificationState = getVerificationState
 M.flattenChosenParts = flattenChosenParts
 M.DNA_LIBRARY_PATH = DNA_LIBRARY_PATH
@@ -1603,6 +1597,5 @@ M.LINEUP_EXPORT_PATH = LINEUP_EXPORT_PATH
 M.LINEUP_IMPORT_PATH = LINEUP_IMPORT_PATH
 M.COMPATIBILITY_PATH = COMPATIBILITY_PATH
 M.CONTENT_ALIASES_PATH = CONTENT_ALIASES_PATH
-M.REGISTRY_CACHE_PATH = REGISTRY_CACHE_PATH
 
 return M

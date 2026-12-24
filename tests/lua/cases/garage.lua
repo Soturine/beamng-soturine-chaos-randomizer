@@ -1201,4 +1201,49 @@ tests.v074_race_focus_slots_and_dna_are_isolated = function()
   equal(domainOperations.ownership(domains, 101).removed, nil)
 end
 
+-- Seen live: every DNA saved after a Scramble was "incompatible", because the slots
+-- of its engine do not exist until that engine is back on the vehicle.
+tests.v080_dna_slots_below_a_part_still_to_be_restored_are_pending = function()
+  local function slot(path, parent, part, candidates, parentPart)
+    return {path = path, id = path:match("([^/]+)/$"), parentPath = parent, parentPart = parentPart,
+      currentPart = part, candidates = candidates or {part}, depth = select(2, path:gsub("/", "")) - 1,
+      keys = {}}
+  end
+  local entry = sampleDNA({slots = {
+    {path = "/engine/", slotId = "engine", partName = "engine_v8"},
+    {path = "/engine/header_v8/", slotId = "header_v8", parentPath = "/engine/", parentPart = "engine_v8", partName = "race", coreSlot = true},
+  }})
+  entry.final.tuning = {{name = "$toe_F", value = 1.01}, {name = "$boost", value = 12}}
+  local function environment(scan, variables, baseLoaded)
+    return {
+      modelsByKey = {fixture_model = {}}, configs = {{modelKey = "fixture_model", key = "base", path = entry.base.configPath}},
+      scan = scan, variables = variables, paints = {}, gameVersion = "fixture", extensionVersion = "0.4.0-alpha.2",
+      generatorVersion = 4, currentConfigPath = entry.base.configPath, baseLoaded = baseLoaded,
+    }
+  end
+  entry.final.paints = {}
+  local stock = {slots = {
+    slot("/engine/", nil, "engine_i4", {"engine_i4", "engine_v8"}),
+    slot("/engine/header_i4/", "/engine/", "stock", nil, "engine_i4"),
+  }}
+  local toe = {["$toe_F"] = {min = 1.02, max = 0.98}}
+  local before = vehicleDNACompatibility.evaluate(entry, environment(stock, toe), "exact")
+  equal(before.status, "target_inspection_required"); equal(before.pending, 1); equal(before.blocking, 0)
+  local loaded = vehicleDNACompatibility.evaluate(entry, environment(stock, toe, true), "exact")
+  equal(loaded.status, "exact"); equal(loaded.missing, 0)
+  local _, issues = vehicleDNARestore.desiredByResolvedPath(entry, stock, "exact")
+  equal(#issues, 0)
+
+  -- With the engine in place the same absence is a real incompatibility.
+  local restored = {slots = {slot("/engine/", nil, "engine_v8", {"engine_i4", "engine_v8"})}}
+  local missing = vehicleDNACompatibility.evaluate(entry, environment(restored, toe, true), "exact")
+  equal(missing.status, "incompatible"); truthy(missing.blocking > 0)
+  local gone = vehicleDNACompatibility.evaluate(entry, environment({slots = {
+    slot("/engine/", nil, "engine_i4", {"engine_i4"}),
+  }}, toe, true), "exact")
+  equal(gone.status, "incompatible")
+  local values = vehicleDNARestore.tuningValues(entry, {["$toe_F"] = {min = 1.02, max = 0.98}, ["$boost"] = {min = 0, max = 20}}, "exact")
+  equal(values["$toe_F"], 1.01); equal(values["$boost"], 12)
+end
+
 return tests

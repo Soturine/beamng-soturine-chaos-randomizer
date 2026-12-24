@@ -36,6 +36,7 @@ local tuningCoverageLedger = S.tuningCoverageLedger
 local tuningPipeline = S.tuningPipeline
 local util = S.util
 local validator = S.validator
+local vehicleDNANormalizer = require("ge/extensions/soturineChaosRandomizer/vehicleDNANormalizer")
 local vehicleStabilizer = S.vehicleStabilizer
 local vehicleTargetTracker = S.vehicleTargetTracker
 
@@ -583,7 +584,7 @@ end
 
 tests.v064_only_core_slot_absence_is_structurally_fatal = function()
   local tree = {children = {
-    core = {id = "core", path = "/core/", chosenPartName = "", children = {}},
+    core = {id = "core", path = "/core/", chosenPartName = "", suitablePartNames = {"core_part"}, children = {}},
   }}
   local scan = assert(slotScanner.scan(tree, {["/core/"] = {coreSlot = true}}))
   local graph = validator.buildGraph(scan, {type = "Car"}, {allowMissingParts = true})
@@ -1024,6 +1025,67 @@ tests.v079_cleanup_fails_closed_for_accepted_slots_without_proven_binding = func
   equal(classification, "UNKNOWN_BINDING")
   equal(reason, "race_cleanup_binding_missing")
   equal(raceManager.summary(lineup).ready, 0)
+end
+
+-- Seen live in 0.41: a different engine or bumper has other nested slots, and
+-- every Race slot was refused as undrivable because the old ones were gone.
+tests.v080_slots_of_a_replaced_parent_are_not_lost_functional_parts = function()
+  local function slot(path, parentPath, part, extra)
+    local value = {
+      path = path, id = path:match("([^/]+)/$"), parentPath = parentPath, currentPart = part,
+      candidates = {part ~= "" and part or "any"}, allowTypes = {}, depth = parentPath and 2 or 1,
+    }
+    for key, item in pairs(extra or {}) do value[key] = item end
+    return value
+  end
+  local engine = {candidateMetadata = {
+    engine_v8 = {roles = {"propulsion_combustion", "power_path"}}, engine_i4 = {roles = {"propulsion_combustion", "power_path"}},
+  }}
+  local before = {slots = {
+    slot("/body/", nil, "body", {coreSlot = true}),
+    slot("/body/engine/", "/body/", "engine_v8", engine),
+    slot("/body/engine/header_v8/", "/body/engine/", "header_v8", {coreSlot = true}),
+    slot("/body/bumper/", "/body/", "bumper_a"),
+    slot("/body/bumper/trim/", "/body/bumper/", "trim_a", {declaredRequired = true}),
+  }}
+  local baseline = validator.buildGraph(before, {type = "Car"}, {})
+  local function validate(slots) return validator.validateGraph(validator.buildGraph({slots = slots}, {type = "Car"}, {}), baseline, true) end
+  local body = before.slots[1]
+  local replaced = validate({
+    body, slot("/body/engine/", "/body/", "engine_i4", engine), slot("/body/bumper/", "/body/", "bumper_b"),
+  })
+  equal(#replaced.failures, 0); equal(replaced.decision, "VALID")
+
+  -- An emptied slot, or an engine that is really gone, still fails.
+  local emptied = validate({body, before.slots[2], slot("/body/engine/header_v8/", "/body/engine/", "", {coreSlot = true}),
+    before.slots[4], before.slots[5]})
+  equal(emptied.valid, false)
+  local noEngine = validate({body, slot("/body/engine/", "/body/", "", engine), before.slots[4], before.slots[5]})
+  equal(noEngine.valid, false)
+
+  -- A nested core slot for which the content ships no part cannot be filled by anyone.
+  local unfillable = validate({body, before.slots[2], before.slots[3], before.slots[4], before.slots[5],
+    slot("/body/bumper/cover/", "/body/bumper/", "", {coreSlot = true, candidates = {}})})
+  equal(#unfillable.failures, 0)
+end
+
+tests.v080_reversed_official_tuning_ranges_stay_usable = function()
+  local variables = {["$toe_F"] = {min = 1.02, max = 0.98, default = 1, step = 0.001, category = "Wheel Alignment"}}
+  local variable = tuningPipeline.normalize("$toe_F", variables["$toe_F"], {["$toe_F"] = 1.01})
+  equal(variable.status, "eligible"); equal(variable.minimum, 0.98); equal(variable.maximum, 1.02); equal(variable.current, 1.01)
+  local records = vehicleDNANormalizer.normalizeTuning(variables, {["$toe_F"] = 1.01})
+  equal(records[1].minimum, 0.98); equal(records[1].maximum, 1.02)
+end
+
+tests.v080_changed_slots_are_counted_after_every_rescan = function()
+  local ledger = slotCoverageLedger.create()
+  local context = {}
+  local function scan(part) return {slots = {{path = "/body/hood/", id = "hood", currentPart = part, candidates = {"a", "b"}}}} end
+  slotCoverageLedger.observeScan(ledger, context, scan("a"), 1)
+  slotCoverageLedger.classify(ledger, ledger.order[1], "attempted")
+  slotCoverageLedger.observeScan(ledger, context, scan("b"), 2)
+  slotCoverageLedger.markFinalParts(ledger, {["/body/hood/"] = "b"})
+  equal(slotCoverageLedger.summary(ledger).slotsChanged, 1)
 end
 
 return tests

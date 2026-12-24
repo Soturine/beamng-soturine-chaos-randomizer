@@ -39,11 +39,14 @@ local function normalize(name, raw, currentValues, isLocked)
     minimum = tonumber(raw.min), maximum = tonumber(raw.max), default = tonumber(raw.default),
     step = tonumber(raw.step or raw.stepDis), current = tonumber(currentValues and currentValues[name]),
   }
+  -- Toe and caster of most official vehicles are declared from high to low.
+  if variable.minimum and variable.maximum and variable.maximum < variable.minimum then
+    variable.minimum, variable.maximum = variable.maximum, variable.minimum
+  end
   variable.locked = isLocked and isLocked(variable.name, variable.category, variable.subCategory) == true or false
   if variable.hidden then variable.status, variable.reason = "hidden", "hideInUI"
   elseif variable.internal then variable.status, variable.reason = "internal", "internal_or_action"
   elseif variable.name == "" or not util.isFinite(variable.minimum) or not util.isFinite(variable.maximum)
-    or variable.maximum < variable.minimum
   then variable.status, variable.reason = "invalid_metadata", "invalid_range"
   else
     if not util.isFinite(variable.default) then variable.default = (variable.minimum + variable.maximum) * 0.5 end

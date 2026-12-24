@@ -319,7 +319,7 @@ class StaticValidationTests(unittest.TestCase):
         )
         p1 = (
             "performanceMetrics.lua", "frameBudget.lua", "vehicleIterator.lua", "vehicleBufferPool.lua",
-            "dimensionCache.lua", "registryCache.lua", "incrementalIndexer.lua", "uiPublisher.lua",
+            "dimensionCache.lua", "incrementalIndexer.lua", "uiPublisher.lua",
             "adaptivePolling.lua", "aiModeConfirmation.lua",
         )
         module_root = ROOT / "lua/ge/extensions/soturineChaosRandomizer"

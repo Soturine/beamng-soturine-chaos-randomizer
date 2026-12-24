@@ -28,7 +28,8 @@ local function visitIterator(factory, visitor)
   local ok, iterator, state, initial = pcall(factory)
   if not ok or type(iterator) ~= "function" then return false end
   local iterated = pcall(function()
-    for vehicle in iterator, state, initial do visitor(vehicle) end
+    -- ge_utils.lua yields (id, vehicle), unlike getAllVehicles which lists vehicles.
+    for key, vehicle in iterator, state, initial do visitor(vehicle ~= nil and vehicle or key) end
   end)
   return iterated
 end

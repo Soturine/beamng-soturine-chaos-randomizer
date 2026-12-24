@@ -130,7 +130,6 @@ local p1 = {
   buffers = require("ge/extensions/soturineChaosRandomizer/vehicleBufferPool"),
   iterator = require("ge/extensions/soturineChaosRandomizer/vehicleIterator"),
   dimensions = require("ge/extensions/soturineChaosRandomizer/dimensionCache"),
-  registryCache = require("ge/extensions/soturineChaosRandomizer/registryCache"),
   indexer = require("ge/extensions/soturineChaosRandomizer/incrementalIndexer"),
   ui = require("ge/extensions/soturineChaosRandomizer/uiPublisher"),
   polling = require("ge/extensions/soturineChaosRandomizer/adaptivePolling"),

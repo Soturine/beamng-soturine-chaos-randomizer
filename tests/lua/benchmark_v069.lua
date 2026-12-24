@@ -7,7 +7,6 @@ local contentIndex = require("ge/extensions/soturineChaosRandomizer/contentIndex
 local diagnostics = require("ge/extensions/soturineChaosRandomizer/diagnostics")
 local mutationEngine = require("ge/extensions/soturineChaosRandomizer/mutationEngine")
 local mutationPolicy = require("ge/extensions/soturineChaosRandomizer/mutationPolicy")
-local registryCache = require("ge/extensions/soturineChaosRandomizer/registryCache")
 local rng = require("ge/extensions/soturineChaosRandomizer/rng")
 local slotScanner = require("ge/extensions/soturineChaosRandomizer/slotScanner")
 local spawnDirector = require("ge/extensions/soturineChaosRandomizer/spawnDirector")
@@ -126,17 +125,6 @@ measure("Details open", 300, function(iteration)
   uiPublisher.note(openUI, "full", 32768, iteration)
 end, function()
   return {guihooksCount = uiPublisher.snapshot(openUI, 300).guihooksCount, diagnosticCount = 200}
-end)
-
-local fingerprint = assert(registryCache.fingerprint({
-  beamNGVersion = "0.39.2", modVersion = "0.6.9", registryShapeVersion = 1,
-  activeModsFingerprint = "synthetic", contentAliasesVersion = 1, settingsSchema = 8,
-}))
-local cachedEnvelope = registryCache.envelope(fingerprint, {
-  models = {{key = "fixture"}}, configurations = {{modelKey = "fixture", key = "base"}},
-})
-measure("index cache hit", 1000, function()
-  assert(registryCache.validate(cachedEnvelope, fingerprint, 2048))
 end)
 
 local models, configs = {}, {}

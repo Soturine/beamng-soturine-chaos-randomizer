@@ -356,7 +356,9 @@ local function buildGraph(scan, context, options)
     graph.maxDepth = math.max(graph.maxDepth, tonumber(slot.depth) or 0)
     if slot.parentPath then graph.edges[#graph.edges + 1] = {from = slot.parentPath, to = slot.path, kind = "slot_parent"} end
     if slot.currentPart == nil or slot.currentPart == "" then
-      local classification = (slot.coreSlot or slot.required) and "core_infrastructure_missing"
+      -- Official content also ships nested core slots for which no part exists at all.
+      local selectable = slot.depth == 0 or slot.candidates == nil or #slot.candidates > 0
+      local classification = (slot.coreSlot or slot.required) and selectable and "core_infrastructure_missing"
         or slot.declaredRequired and "mod_metadata_required_unproven"
         or options.allowMissingParts == true and "optional_missing_allowed"
         or "optional_missing"
@@ -392,6 +394,22 @@ local function applicableRoles(profile)
   return {"energy_fuel", "energy_electric", "propulsion_combustion", "propulsion_electric", "power_path"}
 end
 
+-- Replacing a parent part also replaces the slots it offers: another engine has
+-- no header slot of the previous one. Such a slot was not emptied. The parent is
+-- checked on its own path, and the aggregate role checks still catch real losses.
+local function slotLeftWithParent(baseline, graph, path)
+  local nodes, currentNodes = baseline.nodes or {}, graph.nodes or {}
+  local visited = {}
+  while nodes[path] and not currentNodes[path] and not visited[path] do
+    visited[path] = true
+    path = nodes[path].parentPath
+    if path == nil then return false end
+  end
+  local before, after = nodes[path], currentNodes[path]
+  return before ~= nil and after ~= nil and after.part ~= before.part
+    and type(after.part) == "string" and after.part ~= ""
+end
+
 local function validateGraph(graph, baseline, protectCriticalParts)
   graph = type(graph) == "table" and graph or {}
   baseline = type(baseline) == "table" and baseline or graph
@@ -404,10 +422,18 @@ local function validateGraph(graph, baseline, protectCriticalParts)
       missingParts = util.deepCopy(graph.missingParts or {}), reason = "parts_tree_empty_or_registry_pending"})
   end
   for _, path in ipairs(graph.missingRequired or {}) do
-    failures[#failures + 1] = {slotPath = path, reason = "core_infrastructure_missing"}
+    local original = baseline ~= graph and baseline.nodes and baseline.nodes[path] or nil
+    -- The untouched configuration already left this slot empty: nothing was lost.
+    if not original or (original.part or "") ~= "" then
+      failures[#failures + 1] = {slotPath = path, reason = "core_infrastructure_missing"}
+    end
   end
   for _, missing in ipairs(graph.missingParts or {}) do
-    if missing.fatal ~= true then
+    -- Every official vehicle leaves optional slots empty (tow hitch, GPS, roof
+    -- load). Only a part that was there and is gone deserves a warning.
+    local original = baseline.nodes and baseline.nodes[missing.slotPath]
+    local removed = original ~= nil and (original.part or "") ~= ""
+    if missing.fatal ~= true and (removed or missing.classification == "mod_metadata_required_unproven") then
       warnings[#warnings + 1] = {
         slotPath = missing.slotPath, reason = missing.classification,
       }
@@ -415,7 +441,9 @@ local function validateGraph(graph, baseline, protectCriticalParts)
   end
   for _, role in ipairs(util.sortedKeys(baseline.requiredRoles or {})) do
     local requiredCount = baseline.requiredRoles[role]
-    if (graph.roles and graph.roles[role] or 0) < requiredCount then
+    -- Presence, not the count: another official engine or axle may fill the same
+    -- role with fewer slots.
+    if (graph.roles and graph.roles[role] or 0) <= 0 then
       failures[#failures + 1] = {reason = "required_role_missing:" .. role, role = role, expected = requiredCount}
     end
   end
@@ -428,7 +456,9 @@ local function validateGraph(graph, baseline, protectCriticalParts)
       local currentNode = graph.nodes and graph.nodes[path] or nil
       local pathRequired = expectedNode.coreSlot == true or expectedNode.required == true
         or expectedNode.declaredRequired == true or nodeHasFunctionalCore(expectedNode)
-      if pathRequired and type(expectedNode.part) == "string" and expectedNode.part ~= "" then
+      if pathRequired and type(expectedNode.part) == "string" and expectedNode.part ~= ""
+        and (currentNode or not slotLeftWithParent(baseline, graph, path))
+      then
         if not currentNode or type(currentNode.part) ~= "string" or currentNode.part == "" then
           failures[#failures + 1] = {
             slotPath = path, reason = "protected_functional_slot_missing",

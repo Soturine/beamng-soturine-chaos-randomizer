@@ -40,6 +40,11 @@ local function normalizeTuning(variables, values)
         local number = tonumber(metadata[source])
         if util.isFinite(number) then record[target] = number end
       end
+      -- Official wheel alignment runs from 1.02 down to 0.98 (reversed slider).
+      -- Ordered bounds keep one such variable from rejecting the whole DNA.
+      if record.minimum and record.maximum and record.minimum > record.maximum then
+        record.minimum, record.maximum = record.maximum, record.minimum
+      end
       for _, field in ipairs({"title", "description", "category", "subCategory", "unit", "sourcePart", "correlationGroup"}) do
         if type(metadata[field]) == "string" and metadata[field] ~= "" then record[field] = metadata[field] end
       end

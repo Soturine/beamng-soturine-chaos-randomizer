@@ -32,6 +32,48 @@ local function contains(values, expected)
   return false
 end
 
+local function slotIndex(slots)
+  local index = {}
+  for _, slot in ipairs(type(slots) == "table" and slots or {}) do index[slot.path] = slot end
+  return index
+end
+
+-- Parts are restored parent first. While an ancestor still carries another part,
+-- the slots below it belong to that other part, so a saved slot that cannot be
+-- found yet is pending. It is missing only when every ancestor already matches.
+local function pendingAncestor(saved, savedByPath, currentByPath)
+  local path, visited = saved.parentPath, {}
+  while type(path) == "string" and not visited[path] do
+    visited[path] = true
+    local parent, current = savedByPath[path], currentByPath[path]
+    if not parent then return nil end
+    if current and current.id == parent.slotId then
+      if current.currentPart == parent.partName then return nil end
+      return contains(current.candidates, parent.partName) and path or nil
+    end
+    path = parent.parentPath
+  end
+  return nil
+end
+
+local function resolver(slots, scan, modelKey)
+  local savedByPath, currentByPath = slotIndex(slots), slotIndex(type(scan) == "table" and scan.slots)
+  return function(saved)
+    local current, strategy = resolveSlot(saved, scan, modelKey)
+    if strategy ~= "exact_path_slot_parent" and pendingAncestor(saved, savedByPath, currentByPath) then
+      return nil, "slot_pending_parent"
+    end
+    return current, strategy
+  end
+end
+
+-- Wheel alignment is declared from high to low in most official vehicles.
+local function tuningBounds(metadata)
+  local minimum, maximum = tonumber(metadata.min), tonumber(metadata.max)
+  if minimum and maximum and minimum > maximum then return maximum, minimum end
+  return minimum, maximum
+end
+
 local function deviationKey(value)
   return table.concat({
     tostring(value.phase or "target"), tostring(value.savedPath or ""), tostring(value.slotId or ""),
@@ -59,7 +101,7 @@ local function evaluate(entry, environment, mode)
     slots = {}, tuning = {}, paints = {}, dependencies = {}, warnings = {}, actions = {}, deviations = {},
     environment = {},
     missing = 0, changed = 0, ambiguous = 0,
-    blocking = 0,
+    blocking = 0, pending = 0,
   }
   local models = environment.modelsByKey or {}
   report.model.available = models[report.model.expected] ~= nil
@@ -88,18 +130,25 @@ local function evaluate(entry, environment, mode)
     or "registry_incompatible"
 
   local slotEvidence = type(environment.scan) == "table"
+  local resolve = resolver(entry.final and entry.final.slots, environment.scan, report.model.expected)
+  local partsDiffer = false
   for _, saved in ipairs(entry.final and entry.final.slots or {}) do
     if not slotEvidence then
       report.slots[#report.slots + 1] = {savedPath = saved.path, slotId = saved.slotId, partName = saved.partName, available = nil, strategy = "target_not_loaded"}
     else
-    local current, strategy = resolveSlot(saved, environment.scan, report.model.expected)
+    local current, strategy = resolve(saved)
     local available = current ~= nil and (saved.partName == "" or contains(current.candidates, saved.partName) or current.currentPart == saved.partName)
     local item = {
       savedPath = saved.path, resolvedPath = current and current.path, slotId = saved.slotId,
       partName = saved.partName, strategy = strategy, available = available,
       required = saved.required == true or saved.coreSlot == true,
     }
-    if not current then
+    if current and current.currentPart ~= saved.partName then partsDiffer = true end
+    if strategy == "slot_pending_parent" then
+      item.available = nil
+      report.pending = report.pending + 1
+      report.actions[#report.actions + 1] = {phase = "parts", path = saved.path, action = "apply_after_parent", reason = strategy}
+    elseif not current then
       if strategy == "slot_resolution_ambiguous" then report.ambiguous = report.ambiguous + 1 else report.missing = report.missing + 1 end
       if item.required then report.blocking = report.blocking + 1 end
       report.actions[#report.actions + 1] = {phase = "parts", path = saved.path, action = "omit", reason = strategy}
@@ -130,7 +179,9 @@ local function evaluate(entry, environment, mode)
     report.slots[#report.slots + 1] = item
     end
   end
-  if slotEvidence and #(environment.scan.slots or {}) ~= #(entry.final and entry.final.slots or {}) then
+  -- Different parts legitimately open different slots and tuning variables. Both
+  -- can only be compared once the saved parts are on the vehicle.
+  if slotEvidence and not partsDiffer and #(environment.scan.slots or {}) ~= #(entry.final and entry.final.slots or {}) then
     report.changed = report.changed + 1
     report.warnings[#report.warnings + 1] = "Loaded slot topology differs from the saved DNA."
   end
@@ -138,9 +189,13 @@ local function evaluate(entry, environment, mode)
   local variables = environment.variables or {}
   for _, saved in ipairs(entry.final and entry.final.tuning or {}) do
     local metadata = variables[saved.name]
-    local available = type(metadata) == "table" and tonumber(metadata.min) ~= nil and tonumber(metadata.max) ~= nil
-    local inRange = available and saved.value >= tonumber(metadata.min) and saved.value <= tonumber(metadata.max)
-    if not available then
+    local minimum, maximum = tuningBounds(type(metadata) == "table" and metadata or {})
+    local available = minimum ~= nil and maximum ~= nil
+    local inRange = available and saved.value >= minimum and saved.value <= maximum
+    if partsDiffer and not inRange then
+      available, inRange = nil, nil
+      report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "apply_after_parent", reason = "tuning_pending_parts"}
+    elseif not available then
       report.missing = report.missing + 1
       report.actions[#report.actions + 1] = {phase = "tuning", name = saved.name, action = "omit", reason = "tuning_missing"}
       addDeviation(report, {phase = "target_preflight", reason = "tuning_missing", name = saved.name, blocking = false})
@@ -233,6 +288,10 @@ local function evaluate(entry, environment, mode)
     report.status = "target_inspection_required"
     report.targetInspectionRequired = true
   elseif report.ambiguous > 0 or report.blocking > 0 then report.status = "incompatible"
+  elseif report.pending > 0 and environment.baseLoaded ~= true then
+    -- The restore reloads the saved base first; only that inspection is conclusive.
+    report.status = "target_inspection_required"
+    report.targetInspectionRequired = true
   elseif report.missing == 0 and report.changed == 0 and #report.deviations == 0 then report.status = "exact"
   elseif mode == "compatible" and report.model.available and report.configuration.available then
     report.status = (report.missing > 0 or #report.deviations > 0) and "partial" or "compatible"
@@ -242,6 +301,8 @@ local function evaluate(entry, environment, mode)
 end
 
 M.resolveSlot = resolveSlot
+M.resolver = resolver
+M.tuningBounds = tuningBounds
 M.evaluate = evaluate
 M.deviationKey = deviationKey
 

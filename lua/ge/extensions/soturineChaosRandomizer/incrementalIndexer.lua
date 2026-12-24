@@ -5,7 +5,6 @@ local M = {}
 local function create()
   return {
     generation = 0, active = nil, last = nil,
-    cacheHits = 0, cacheMisses = 0,
   }
 end
 
@@ -75,7 +74,6 @@ local function snapshot(state)
     chunks = job and job.chunks or 0, items = job and job.processed or 0,
     totalItems = job and job.totalItems or 0, progress = job and (job.progress or 0) or 0,
     totalMs = job and job.totalMs or 0,
-    cacheHits = state.cacheHits, cacheMisses = state.cacheMisses,
   }
 end
 

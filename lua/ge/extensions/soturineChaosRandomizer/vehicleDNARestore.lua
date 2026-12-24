@@ -7,9 +7,12 @@ local M = {}
 local function desiredByResolvedPath(entry, scan, mode)
   local result = {}
   local issues = {}
+  local resolve = compatibility.resolver(entry.final and entry.final.slots, scan, entry.final and entry.final.modelKey)
   for _, saved in ipairs(entry.final and entry.final.slots or {}) do
-    local current, strategy = compatibility.resolveSlot(saved, scan, entry.final.modelKey)
-    if not current then
+    local current, strategy = resolve(saved)
+    if strategy == "slot_pending_parent" then
+      -- A later pass reaches this slot after its parent part is restored.
+    elseif not current then
       issues[#issues + 1] = {
         phase = "execution", savedPath = saved.path, path = saved.path, slotId = saved.slotId,
         partName = saved.partName,
@@ -86,7 +89,7 @@ local function tuningValues(entry, variables, mode)
     if type(metadata) ~= "table" then
       issues[#issues + 1] = {name = saved.name, reason = "tuning_missing"}
     else
-      local minimum, maximum = tonumber(metadata.min), tonumber(metadata.max)
+      local minimum, maximum = compatibility.tuningBounds(metadata)
       if minimum and maximum and saved.value >= minimum and saved.value <= maximum then
         values[saved.name] = saved.value
       elseif mode == "compatible" and minimum and maximum then

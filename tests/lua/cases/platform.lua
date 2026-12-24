@@ -206,8 +206,9 @@ tests.v069_vehicle_iterators_are_deterministic_with_safe_fallback = function()
   }
   local environment = {
     vehiclesIterator = function()
+      -- Same contract as ge_utils.lua: the iterator yields (id, vehicle).
       local index = 0
-      return function() index = index + 1; return values[index] end
+      return function() index = index + 1; if values[index] then return index * 100, values[index] end end
     end,
   }
   local buffer = {99}
@@ -248,33 +249,6 @@ tests.v069_oobb_xyz_dimension_cache_invalidates_recycled_ids = function()
   truthy(p1.dimensions.invalidate(state, 44, 1)); equal(p1.dimensions.get(state, 44, 1), nil)
   truthy(p1.dimensions.get(state, 44, 2) ~= nil)
   truthy(p1.dimensions.invalidate(state, 44)); equal(p1.dimensions.snapshot(state).size, 0)
-end
-
-tests.v069_registry_cache_fingerprint_checksum_and_partial_rejection = function()
-  local parts = {
-    beamNGVersion = "0.39.2", modVersion = "0.6.9", registryShapeVersion = 1,
-    activeModsFingerprint = "mods-a", contentAliasesVersion = 1, settingsSchema = 8,
-  }
-  local fingerprint = assert(p1.registryCache.fingerprint(parts))
-  local changed = assert(p1.registryCache.fingerprint(util.shallowMerge(parts, {activeModsFingerprint = "mods-b"})))
-  truthy(fingerprint ~= changed)
-  local envelope = p1.registryCache.envelope(fingerprint, {models = {{key = "car"}}, configurations = {}})
-  local payload, reason = p1.registryCache.validate(envelope, fingerprint, 1024)
-  truthy(payload ~= nil); equal(reason, "cache_hit")
-  payload.models[1].key = "mutated"; equal(envelope.payload.models[1].key, "car")
-  local corrupt = util.deepCopy(envelope); corrupt.payload.models[1].key = "corrupt"
-  payload, reason = p1.registryCache.validate(corrupt, fingerprint, 1024)
-  equal(payload, nil); equal(reason, "cache_checksum_invalid")
-  local partial = util.deepCopy(envelope); partial.complete = false
-  payload, reason = p1.registryCache.validate(partial, fingerprint, 1024)
-  equal(payload, nil); equal(reason, "cache_snapshot_partial")
-  payload, reason = p1.registryCache.validate(envelope, changed, 1024)
-  equal(payload, nil); equal(reason, "cache_fingerprint_changed")
-  local sensitive = p1.registryCache.envelope(fingerprint, {path = "C:\\Users\\owner\\catalog.json"})
-  payload, reason = p1.registryCache.validate(sensitive, fingerprint, 1024)
-  equal(payload, nil); equal(reason, "cache_sensitive_path_rejected")
-  payload, reason = p1.registryCache.validate(envelope, fingerprint, p1.registryCache.DEFAULT_MAX_BYTES + 1)
-  equal(payload, nil); equal(reason, "cache_too_large")
 end
 
 tests.v069_incremental_index_is_chunked_cancellable_restartable_and_atomic = function()

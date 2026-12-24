@@ -64,6 +64,8 @@ local productionModules = {
   raceCoordinator = require("ge/extensions/soturineChaosRandomizer/raceCoordinator"),
   garageCoordinator = require("ge/extensions/soturineChaosRandomizer/garageCoordinator"),
   lockCoordinator = require("ge/extensions/soturineChaosRandomizer/lockCoordinator"),
+  dnaApplication = require("ge/extensions/soturineChaosRandomizer/dnaApplication"),
+  statePublisher = require("ge/extensions/soturineChaosRandomizer/statePublisher"),
   aiCoordinator = require("ge/extensions/soturineChaosRandomizer/aiCoordinator"),
   operationContext = require("ge/extensions/soturineChaosRandomizer/runtime/operationContext"),
   domainOperations = require("ge/extensions/soturineChaosRandomizer/runtime/domainOperations"),
@@ -73,7 +75,6 @@ local productionModules = {
   criticalRepair = require("ge/extensions/soturineChaosRandomizer/criticalRepair"),
   performanceMetrics = require("ge/extensions/soturineChaosRandomizer/performanceMetrics"),
   frameBudget = require("ge/extensions/soturineChaosRandomizer/frameBudget"),
-  registryCache = require("ge/extensions/soturineChaosRandomizer/registryCache"),
   incrementalIndexer = require("ge/extensions/soturineChaosRandomizer/incrementalIndexer"),
   uiPublisher = require("ge/extensions/soturineChaosRandomizer/uiPublisher"),
   uiProtocol = require("ge/extensions/soturineChaosRandomizer/uiProtocol"),
@@ -127,7 +128,6 @@ local runtime = {
   contentAliases = {},
   registry = productionModules.registryReadiness.create(),
   indexer = productionModules.incrementalIndexer.create(),
-  catalogFingerprint = nil,
   migrationReport = productionModules.userDataMigration.create(EXTENSION_VERSION),
   recovery = vehicleRecovery.create(),
   lineup = {
@@ -184,17 +184,10 @@ local startPaint
 local startTuning
 local processMutationPass
 local startStressIteration
-local processDNAParts
-local startDNATuning
-local startDNAPaint
-local validateDNAFinal
-local verifyDNAFinal
-local runDNATargetPreflight
 local completeReplayGeneration
 local cancelOperation
 local attemptPartBatchRollback
 local applyNextIsolationBatch
-local startVehicleDNABaseOperation
 local failActive
 
 production.ensureOperationContext = function(active)
@@ -260,42 +253,12 @@ local function withoutRecentPairs(models, recentPairs)
   return remaining > 0 and filtered or models, remaining > 0
 end
 
-local function sourceCounts()
-  local counts = {official = 0, mod = 0, user = 0, unknown = 0}
-  for _, config in ipairs(runtime.index.allConfigs or {}) do
-    local kind = counts[config.sourceKind] ~= nil and config.sourceKind or "unknown"
-    counts[kind] = counts[kind] + 1
-  end
-  return counts
-end
-
-local function publicStressState()
-  if not runtime.stress then
-    return {active = false, enabledByDefault = false, maxIterations = stressRunner.MAX_ITERATIONS}
-  end
-  return {
-    active = runtime.stress.active == true,
-    enabledByDefault = false,
-    maxIterations = stressRunner.MAX_ITERATIONS,
-    currentIteration = runtime.stress.currentIteration,
-    currentSeed = runtime.stress.currentSeed,
-    options = util.deepCopy(runtime.stress.options),
-    summary = util.deepCopy(runtime.stress.summary),
-    cancelReason = runtime.stress.cancelReason,
-  }
-end
-
-function production.publicPerformance()
-  local result = util.deepCopy(runtime.performance)
-  result.telemetry = productionModules.performanceMetrics.snapshot(runtime.performanceTelemetry, adapter.clock())
-  result.frameBudgets = productionModules.frameBudget.snapshot(runtime.frameBudgets)
-  result.uiPublish = productionModules.uiPublisher.snapshot(runtime.uiPublisher, adapter.clock())
-  result.registryIndexing = productionModules.incrementalIndexer.snapshot(runtime.indexer)
-  result.vehicleRuntime = type(productionModules.spawnAdapter.performanceSnapshot) == "function"
-    and productionModules.spawnAdapter.performanceSnapshot() or nil
-  result.diagnostics = diagnosticsModule.summary(runtime.diagnostics)
-  return result
-end
+production.publisher = productionModules.statePublisher.create({
+  runtime = runtime,
+  adapter = adapter,
+  extensionVersion = EXTENSION_VERSION,
+})
+local publishState = production.publisher.publishState
 
 -- No mutation may land on the walking character or on a vehicle another local
 -- human occupies (BeamNG 0.40 split-screen players and seat occupants). Race
@@ -357,394 +320,6 @@ production.reapOwnedOrphans = function(active, reason)
   return result
 end
 
-function production.placementAvailability()
-  return productionModules.raceManager.placementAvailability(
-    runtime.lineup.current, runtime.managedVehicles, runtime.state.busy,
-    runtime.spawnDirector.run and runtime.spawnDirector.run.active
-  )
-end
-
-local function publicState()
-  local blacklist = contentIndex.blacklistCounts(runtime.index)
-  local storageMetrics = vehicleDNAStorage.metrics(runtime.dna.library) or {}
-  local garageStarted = adapter.clock()
-  local query = util.deepCopy(runtime.dna.query)
-  query.offset, query.limit = runtime.dna.page * runtime.dna.pageSize, runtime.dna.pageSize
-  local garageEntries, garageTotal = vehicleDNAStorage.query(runtime.dna.library, query)
-  runtime.performance.garageLoadMs = math.max(0, (adapter.clock() - garageStarted) * 1000)
-  productionModules.performanceMetrics.record(runtime.performanceTelemetry, "garageLoad", runtime.performance.garageLoadMs)
-  runtime.performance.storageBytes = storageMetrics.canonicalBytes or 0
-  runtime.performance.storageElements = storageMetrics.elementCount or 0
-  local publicSettings = util.deepCopy(runtime.settings)
-  publicSettings.lockProfile = nil
-  local lockProfile = vehicleDNALocks.normalize(runtime.settings.lockProfile)
-  local trackerMetrics = runtime.active and runtime.active.targetTracker
-    and vehicleTargetTracker.summary(runtime.active.targetTracker, adapter.clock()) or nil
-  local recoveryMetrics = vehicleRecovery.metrics(runtime.recovery)
-  local lifecycleMetrics = operationState.summary(runtime.state)
-  local clockMetrics = timeSource.snapshot(runtime.time)
-  local watchdogMetrics = runtime.active and runtime.active.progressWatchdog
-    and progressWatchdog.snapshot(runtime.active.progressWatchdog, clockMetrics.realMonotonicTime) or nil
-  local okActiveVehicle, activeVehicleId = adapter.getCurrentVehicleId()
-  local publicLineup
-  if runtime.lineup.current then
-    publicLineup = {
-      id = runtime.lineup.current.id, name = runtime.lineup.current.name,
-      episodeSeed = runtime.lineup.current.episodeSeed, preset = runtime.lineup.current.preset,
-      seedIntent = runtime.lineup.current.seedIntent,
-      repeatedFromLineupId = runtime.lineup.current.repeatedFromLineupId,
-      active = runtime.lineup.current.active == true,
-      generationState = runtime.lineup.current.generationState,
-      processingState = runtime.lineup.current.processingState,
-      participationMode = runtime.lineup.current.participationMode,
-      playerParticipates = runtime.lineup.current.playerParticipates == true,
-      playerVehicleId = runtime.lineup.current.playerVehicleId,
-      totalVehicles = runtime.lineup.current.totalVehicles,
-      aiOpponentCount = runtime.lineup.current.aiOpponentCount,
-      settings = util.deepCopy(runtime.lineup.current.settings),
-      varietyRules = util.deepCopy(runtime.lineup.current.varietyRules),
-      stagingPreview = util.deepCopy(runtime.lineup.current.stagingPreview),
-      warnings = util.deepCopy(runtime.lineup.current.warnings),
-      persistence = util.deepCopy(runtime.lineup.current.persistence),
-      schedulerState = runtime.lineup.current.schedulerState,
-      schedulerLastProgressAt = runtime.lineup.current.schedulerLastProgressAt,
-      summary = productionModules.raceManager.summary(runtime.lineup.current), competitors = {},
-    }
-    for _, competitor in ipairs(runtime.lineup.current.competitors or {}) do
-      publicLineup.competitors[#publicLineup.competitors + 1] = {
-        index = competitor.index, id = competitor.id, name = competitor.name, seed = competitor.seed,
-        source = util.deepCopy(competitor.source), targetGeneration = competitor.targetGeneration,
-        status = competitor.status, warning = competitor.warning,
-        phase = competitor.phase, phaseProgress = competitor.phaseProgress,
-        terminalState = competitor.terminalState, failureCode = competitor.failureCode,
-        dnaId = competitor.dnaId, modelKey = competitor.modelKey,
-        position = competitor.position, configuration = competitor.configuration,
-        progress = competitor.progress,
-        managedHandle = competitor.managedHandle,
-        competitorId = competitor.competitorId or competitor.id,
-        operationId = competitor.operationId, generation = competitor.generation,
-        slotId = competitor.slotId, derivedSeed = competitor.derivedSeed,
-        candidateVehicleId = competitor.candidateVehicleId,
-        acceptedVehicleId = competitor.acceptedVehicleId,
-        retryCount = competitor.retryCount,
-        attemptCount = competitor.attemptCount,
-        recovery = util.deepCopy(competitor.recoveryLog and competitor.recoveryLog[#competitor.recoveryLog]),
-        requestedIndex = competitor.requestedIndex,
-        currentVehicleId = competitor.currentVehicleId,
-        concreteVehicleId = competitor.currentVehicleId,
-        generationId = runtime.lineup.current.id,
-        episodeSeed = runtime.lineup.current.episodeSeed,
-        slotSeed = competitor.seed,
-        spawnState = competitor.spawnState,
-        randomizationState = competitor.randomizationState,
-        validationState = competitor.validationState,
-        placementState = competitor.placementState,
-        generationReady = competitor.generationReady == true,
-        placementReady = competitor.placementReady == true,
-        drivabilityState = competitor.drivabilityState,
-        drivable = competitor.drivable,
-        aiState = competitor.aiState,
-        aiReady = productionModules.raceManager.isAIUsable(runtime.lineup.current, competitor),
-        aiCommandDispatched = competitor.aiCommandDispatched == true,
-        aiDispatch = util.deepCopy(competitor.aiDispatch),
-        policyDecision = util.deepCopy(competitor.policyDecision),
-        bindingFailureReason = competitor.bindingFailureReason,
-        replacementState = competitor.replacementState,
-        raceStatus = competitor.raceStatus,
-      }
-    end
-  end
-  return {
-    extensionVersion = EXTENSION_VERSION,
-    gameVersion = adapter.getGameVersion(),
-    detectedGameVersion = runtime.compatibility.detectedGameVersion,
-    primaryTarget = runtime.compatibility.primaryTarget,
-    minimumSupported = runtime.compatibility.minimumSupported,
-    compatibilityState = runtime.compatibility.compatibilityState,
-    compatibilityWarnings = util.deepCopy(runtime.compatibility.compatibilityWarnings),
-    busy = operationState.deriveBusy(runtime.state),
-    operationState = runtime.state.state,
-    lifecyclePhase = runtime.state.phase,
-    lifecycle = lifecycleMetrics,
-    clocks = clockMetrics,
-    paused = clockMetrics.paused,
-    stalled = watchdogMetrics and watchdogMetrics.stalled == true or false,
-    stalledWarning = watchdogMetrics and watchdogMetrics.warned == true or false,
-    watchdog = watchdogMetrics,
-    operationType = runtime.state.kind,
-    waitReason = runtime.active and runtime.active.wait and runtime.active.wait.reason or nil,
-    targetStatus = trackerMetrics and trackerMetrics.status or nil,
-    targetMetrics = trackerMetrics,
-    activeVehicleAvailable = okActiveVehicle and activeVehicleId ~= nil,
-    uiMode = runtime.uiMode,
-    domainOperations = productionModules.domainOperations.summary(runtime.domainOperations),
-    cooperativeScheduler = productionModules.cooperativeScheduler.snapshot(runtime.cooperativeScheduler),
-    stabilityLimits = util.deepCopy(runtime.stabilityLimits),
-    recovery = recoveryMetrics,
-    token = runtime.state.token,
-    transaction = runtime.active and {
-      operationId = runtime.active.operationId,
-      operationGeneration = runtime.active.operationGeneration,
-      phaseGeneration = runtime.active.phaseGeneration,
-      targetGeneration = runtime.active.targetGeneration,
-      recoveryGeneration = runtime.active.recoveryGeneration,
-      recoveryOnly = runtime.active.recoveryOnly == true,
-      expectedPlayerIndex = runtime.active.backgroundTarget ~= true and 0 or nil,
-      targetRole = runtime.active.backgroundTarget and "background_owned" or "player_zero",
-      expectedVehicleId = runtime.active.operationContext
-        and runtime.active.operationContext.concreteTarget
-        and runtime.active.operationContext.concreteTarget.vehicleId or nil,
-      currentVehicleId = okActiveVehicle and activeVehicleId or nil,
-      modelKey = runtime.active.modelKey or (runtime.active.selectedModel and runtime.active.selectedModel.key),
-      configKey = runtime.active.selectedConfig and runtime.active.selectedConfig.key,
-      configPath = runtime.active.selectedConfig and runtime.active.selectedConfig.path,
-      phase = runtime.state.phase,
-      phaseStartedAt = runtime.active.phaseStartedAt,
-      wallElapsed = math.max(0, clockMetrics.realMonotonicTime - runtime.active.startedAt),
-      simulationElapsed = math.max(0, clockMetrics.simulationTime - (runtime.active.startedSimulationAt or 0)),
-      phaseWallElapsed = runtime.active.phaseStartedAt
-        and math.max(0, clockMetrics.realMonotonicTime - runtime.active.phaseStartedAt) or nil,
-      phaseSimulationElapsed = runtime.active.phaseStartedSimulationAt
-        and math.max(0, clockMetrics.simulationTime - runtime.active.phaseStartedSimulationAt) or nil,
-      phaseTimings = util.deepCopy(runtime.active.phaseTimings),
-      readBackStatus = runtime.active.readBackStatus or (trackerMetrics and trackerMetrics.lastReason),
-      targetIdentityFingerprint = trackerMetrics and trackerMetrics.stateFingerprint,
-      treeFingerprint = trackerMetrics and trackerMetrics.treeFingerprint,
-      configFingerprint = trackerMetrics and trackerMetrics.expectedConfigKey,
-      callbackOwner = trackerMetrics and {
-        operationGeneration = trackerMetrics.operationGeneration,
-        phaseGeneration = trackerMetrics.phaseGeneration,
-        targetGeneration = trackerMetrics.targetGeneration,
-      } or nil,
-      candidateIdChain = trackerMetrics and util.deepCopy(trackerMetrics.candidateChain) or {},
-      lastProgressTimestamp = watchdogMetrics and watchdogMetrics.lastProgressAt,
-      lastProgressReason = watchdogMetrics and watchdogMetrics.lastProgressReason,
-      lastAcceptedCheckpoint = runtime.active.lastAcceptedCheckpoint,
-      recoveryTier = runtime.active.recoveryTier,
-      recoveryAttemptCount = recoveryMetrics.recoveryAttempts,
-      rngSubstreams = util.deepCopy(runtime.active.rngSubstreams),
-      originalSnapshot = runtime.active.operationOriginalSnapshot and {
-        modelKey = runtime.active.operationOriginalSnapshot.modelKey,
-        vehicleId = runtime.active.operationOriginalSnapshot.vehicleId,
-      } or nil,
-      candidateBase = runtime.active.operationCandidateBase and {
-        modelKey = runtime.active.operationCandidateBase.modelKey,
-        vehicleId = runtime.active.operationCandidateBase.vehicleId,
-      } or nil,
-      currentTarget = util.deepCopy(runtime.active.operationCurrentTarget),
-      baselines = productionModules.baselineSemantics.summary(runtime.active.baselines),
-      candidateClassification = runtime.active.safetyResult and runtime.active.safetyResult.classification
-        or runtime.active.safetyBaseline and runtime.active.safetyBaseline.classification,
-      engineFluids = util.deepCopy(runtime.active.engineFluidReport),
-      criticalRepairAttempts = util.deepCopy(runtime.active.criticalRepairAttempts),
-      recoveryTarget = util.deepCopy(runtime.active.operationRecoveryTarget),
-      operationContext = runtime.active.operationContext
-        and productionModules.operationContext.summary(runtime.active.operationContext) or nil,
-      mutationPlan = runtime.active.operationMutationPlan and {
-        stage = runtime.active.operationMutationPlan.stage,
-        operationId = runtime.active.operationMutationPlan.operationId,
-        targetGeneration = runtime.active.operationMutationPlan.targetGeneration,
-      } or nil,
-      spawnTransaction = util.deepCopy(runtime.active.spawnTransaction),
-      pending = {
-        currentBatch = runtime.active.currentBatch and #runtime.active.currentBatch or 0,
-        afterReload = runtime.active.afterReload and 1 or 0,
-        tuning = runtime.active.pendingTuningChanges and #runtime.active.pendingTuningChanges or 0,
-        paint = runtime.active.paintConfirmation and 1 or 0,
-        treeTimer = runtime.active.treeRescanAt and 1 or 0,
-        safetyTimer = runtime.active.safetyRevalidateAt and 1 or 0,
-        callbacks = runtime.active.targetTracker and 1 or 0,
-        timers = (runtime.active.treeRescanAt and 1 or 0)
-          + (runtime.active.safetyRevalidateAt and 1 or 0)
-          + (runtime.active.paintConfirmation and 1 or 0),
-        tuningPlan = runtime.active.pendingTuningPlan and 1 or 0,
-        paintPlan = runtime.active.pendingPaintPlan and 1 or 0,
-      },
-    } or nil,
-    progress = util.deepCopy(runtime.progress),
-    settings = publicSettings,
-    seed = runtime.active and runtime.active.seed or runtime.lastSeed or runtime.settings.manualSeed,
-    lastResult = util.deepCopy(runtime.lastResult),
-    lastFailure = util.deepCopy(runtime.lastFailure),
-    index = {
-      valid = runtime.index.valid == true,
-      stale = runtime.index.stale == true,
-      registry = productionModules.registryReadiness.summary(runtime.registry),
-      models = #runtime.index.models,
-      configurations = #runtime.index.allConfigs,
-      duration = runtime.index.duration,
-      sources = sourceCounts(),
-      blacklists = blacklist,
-      blacklisted = blacklist.total,
-      lastBlocked = util.deepCopy(runtime.index.lastBlocked),
-      lastQuarantine = util.deepCopy(runtime.index.lastQuarantine),
-      suspects = contentIndex.suspectCount(runtime.index),
-      lastSuspect = util.deepCopy(runtime.index.lastSuspect),
-      indexing = productionModules.incrementalIndexer.snapshot(runtime.indexer),
-      catalogFingerprint = runtime.catalogFingerprint,
-    },
-    canUndo = #runtime.history.entries > 0 and not runtime.state.busy,
-    history = historyModule.summaries(runtime.history),
-    capabilities = util.deepCopy(runtime.capabilities),
-    conflicts = util.deepCopy(runtime.conflicts),
-    migration = util.deepCopy(runtime.migrationReport),
-    coverage = runtime.active and {
-      slots = runtime.active.slotLedger and slotCoverageLedger.summary(runtime.active.slotLedger) or nil,
-      tuning = runtime.active.tuningLedger and tuningCoverageLedger.summary(runtime.active.tuningLedger) or nil,
-      paint = runtime.active.paintLedger and paintCoverageLedger.summary(runtime.active.paintLedger) or nil,
-      limits = util.deepCopy(runtime.active.coverageLimits),
-      convergence = runtime.active.convergence and treeConvergence.metrics(runtime.active.convergence) or nil,
-    } or runtime.lastResult and util.deepCopy(runtime.lastResult.details and runtime.lastResult.details.coverage) or nil,
-    developerStress = publicStressState(),
-    lineup = {
-      current = publicLineup,
-      presetPolicies = productionModules.raceManager.PRESET_POLICIES,
-      stored = #(runtime.lineup.library.entries or {}),
-      schemaVersion = productionModules.lineupSchema.SCHEMA_VERSION,
-      storagePath = adapter.LINEUP_LIBRARY_PATH,
-    },
-    racePreview = productionModules.racePreview.public(runtime.racePreview) or false,
-    spawnDirector = {
-      placement = production.placementAvailability(),
-      attempts = productionModules.raceAttemptCoordinator.snapshot(runtime.raceAttempts),
-      run = runtime.spawnDirector.run and {
-        active = runtime.spawnDirector.run.active, cursor = runtime.spawnDirector.run.cursor,
-        total = #(runtime.spawnDirector.run.placements or {}), spawned = #(runtime.spawnDirector.run.spawned or {}),
-        failures = #(runtime.spawnDirector.run.failures or {}),
-        operationId = runtime.spawnDirector.run.operationId,
-        generation = runtime.spawnDirector.run.generation,
-        kind = runtime.spawnDirector.run.kind,
-        requested = runtime.spawnDirector.run.requested,
-        completed = math.max(tonumber(runtime.spawnDirector.run.completed) or 0,
-          math.max(0, (tonumber(runtime.spawnDirector.run.cursor) or 1) - 1)),
-        failed = math.max(tonumber(runtime.spawnDirector.run.failed) or 0,
-          #(runtime.spawnDirector.run.failures or {})),
-        currentSlot = runtime.spawnDirector.run.currentSlot,
-        cancelRequested = runtime.spawnDirector.run.cancelRequested == true,
-        startedAt = runtime.spawnDirector.run.startedAt,
-      } or nil,
-      lastResult = util.deepCopy(runtime.spawnDirector.lastResult),
-      managed = productionModules.managedRegistry.list(runtime.managedVehicles),
-    },
-    aiDirector = production.ai.publicState(),
-    performance = production.publicPerformance(),
-    locks = {
-      summary = vehicleDNALocks.summary(lockProfile),
-      vehicle = lockProfile.vehicle,
-      configuration = lockProfile.configuration,
-      categories = util.deepCopy(lockProfile.categories),
-      tuningAll = lockProfile.tuning.all,
-      paintAll = lockProfile.paints.all,
-    },
-    garage = {
-      loaded = runtime.dna.loaded,
-      loadStatus = runtime.dna.loadStatus,
-      entries = garageEntries,
-      total = garageTotal,
-      page = runtime.dna.page,
-      pageSize = runtime.dna.pageSize,
-      pageCount = math.max(1, math.ceil(garageTotal / runtime.dna.pageSize)),
-      limit = runtime.dna.library.limit,
-      storage = storageMetrics,
-      query = util.deepCopy(runtime.dna.query),
-      pendingSave = runtime.dna.pending ~= nil,
-      pending = runtime.dna.pending and {
-        id = runtime.dna.pending.id,
-        name = runtime.dna.pending.name,
-        modelKey = runtime.dna.pending.final.modelKey,
-        seed = runtime.dna.pending.generation.seed,
-      } or nil,
-      selectedId = runtime.dna.selectedId,
-      preflight = util.deepCopy(runtime.dna.preflight),
-      exportReady = runtime.dna.exportText ~= nil,
-      details = util.deepCopy(runtime.dna.details),
-      comparison = util.deepCopy(runtime.dna.comparison),
-      exportText = runtime.dna.exportText,
-      sharePreview = util.deepCopy(runtime.dna.sharePreview),
-      importPreview = runtime.dna.importPreview and util.deepCopy(runtime.dna.importPreview.public) or nil,
-      thumbnailPending = runtime.dna.thumbnailPending,
-      schemaVersion = vehicleDNASchema.SCHEMA_VERSION,
-      generatorVersion = vehicleDNASchema.GENERATOR_VERSION,
-      storagePath = adapter.DNA_LIBRARY_PATH,
-    },
-  }
-end
-
-production.payloadBytes = function(payload)
-  if type(adapter.encodeJSON) ~= "function" then return 0 end
-  local ok, encoded = adapter.encodeJSON(payload, false)
-  return ok and type(encoded) == "string" and #encoded or 0
-end
-
-production.recordBudget = function(stage, elapsedMs, budgetMs)
-  productionModules.frameBudget.check(runtime.frameBudgets, stage, elapsedMs, budgetMs, adapter.clock(), function(value)
-    diagnosticsModule.write(runtime.diagnostics, "W", "frame_budget_exceeded", value, true)
-  end, {
-    clockStalled = runtime.time.clockStalledThisFrame == true,
-    clockDiscontinuity = runtime.time.clockDiscontinuityThisFrame == true,
-    externalClockDelta = runtime.time.externalClockDelta,
-  })
-end
-
-local function publishState(forceFull)
-  local started = adapter.clock()
-  local state = publicState()
-  local builtMs = math.max(0, (adapter.clock() - started) * 1000)
-  productionModules.performanceMetrics.record(runtime.performanceTelemetry, "uiState", builtMs)
-  local envelope = productionModules.uiStateProjector.full(
-    runtime.uiSequence, state, adapter.clock(), forceFull == "reset" and "reset" or "full"
-  )
-  adapter.emit("SoturineChaosRandomizerState", envelope, true)
-  local elapsedMs = math.max(0, (adapter.clock() - started) * 1000)
-  productionModules.performanceMetrics.record(runtime.performanceTelemetry, "uiPublish", elapsedMs)
-  productionModules.performanceMetrics.record(runtime.performanceTelemetry, "uiPayload", math.max(0, elapsedMs - builtMs))
-  productionModules.performanceMetrics.recordEvent(runtime.performanceTelemetry, "uiEvents", adapter.clock())
-  productionModules.uiPublisher.note(runtime.uiPublisher, "full", production.payloadBytes(envelope), adapter.clock())
-  productionModules.uiPublisher.consume(runtime.uiPublisher, "full")
-  production.recordBudget("uiPublish", elapsedMs, runtime.frameBudgets.values.uiPublishBudgetMs)
-  return state
-end
-
--- Partial Race update: only the sections that changed.
-production.publishRace = function(sections)
-  local envelope = productionModules.uiStateProjector.diff(
-    runtime.uiSequence, "race", sections, util.sortedKeys(sections),
-    {operationId = runtime.state.operationId}, adapter.clock()
-  )
-  adapter.emit("SoturineChaosRandomizerStateDiff", envelope, true)
-  productionModules.uiPublisher.note(runtime.uiPublisher, "partial", production.payloadBytes(envelope), adapter.clock())
-end
-
-production.publishProgress = function(force)
-  local now = adapter.clock()
-  if force ~= true and not productionModules.uiPublisher.due(runtime.uiPublisher, now, false) then
-    runtime.pendingProgressPublish = true
-    productionModules.uiPublisher.suppress(runtime.uiPublisher)
-    return false
-  end
-  runtime.pendingProgressPublish = false
-  local started = adapter.clock()
-  local payload = {
-    progress = util.deepCopy(runtime.progress),
-    busy = operationState.deriveBusy(runtime.state), operationState = runtime.state.state,
-    lifecyclePhase = runtime.state.phase,
-  }
-  local envelope = productionModules.uiStateProjector.diff(
-    runtime.uiSequence, "core", payload,
-    {"progress", "busy", "operationState", "lifecyclePhase"},
-    {operationId = runtime.state.operationId, operationGeneration = runtime.state.operationGeneration},
-    now
-  )
-  adapter.emit("SoturineChaosRandomizerStateDiff", envelope, true)
-  local elapsedMs = math.max(0, (adapter.clock() - started) * 1000)
-  productionModules.performanceMetrics.record(runtime.performanceTelemetry, "uiPublish", elapsedMs)
-  productionModules.performanceMetrics.recordEvent(runtime.performanceTelemetry, "uiEvents", now)
-  productionModules.uiPublisher.note(runtime.uiPublisher, "partial", production.payloadBytes(envelope), now)
-  productionModules.uiPublisher.consume(runtime.uiPublisher, "partial")
-  production.recordBudget("uiPublish", elapsedMs, runtime.frameBudgets.values.uiPublishBudgetMs)
-  return true
-end
-
 local function setProgress(_, value)
   local active = runtime.active
   local phase = active and (active.lifecyclePhase or active.phase) or runtime.state.phase or "idle"
@@ -770,7 +345,7 @@ local function setProgress(_, value)
     label = phase,
   }
   productionModules.uiPublisher.mark(runtime.uiPublisher, "progressDirty")
-  production.publishProgress(false)
+  production.publisher.publishProgress(false)
 end
 
 local function noteProgress(active, kind, reason)
@@ -1467,42 +1042,6 @@ local function finishOperation(success, code, message, details, terminalState)
   publishState()
 end
 
-production.currentCatalogFingerprint = function()
-  local fingerprint = productionModules.registryCache.fingerprint({
-    beamNGVersion = adapter.getGameVersion(), modVersion = EXTENSION_VERSION,
-    registryShapeVersion = 1,
-    activeModsFingerprint = type(adapter.activeModsFingerprintSource) == "function"
-      and adapter.activeModsFingerprintSource() or "active_mods_unavailable",
-    contentAliasesVersion = runtime.contentAliases.schemaVersion or 1,
-    settingsSchema = runtime.settings.schemaVersion,
-  })
-  return fingerprint
-end
-
-production.restoreRegistryCache = function()
-  runtime.catalogFingerprint = production.currentCatalogFingerprint()
-  if type(adapter.loadRegistryCache) ~= "function" then
-    runtime.indexer.cacheMisses = runtime.indexer.cacheMisses + 1
-    return false, "cache_read_unavailable"
-  end
-  local ok, stored, encodedBytes = adapter.loadRegistryCache()
-  if not ok then
-    runtime.indexer.cacheMisses = runtime.indexer.cacheMisses + 1
-    return false, type(stored) == "table" and stored.code or stored
-  end
-  local payload, reason = productionModules.registryCache.validate(
-    stored, runtime.catalogFingerprint, encodedBytes
-  )
-  if not payload then runtime.indexer.cacheMisses = runtime.indexer.cacheMisses + 1; return false, reason end
-  local restored, counts = contentIndex.restoreCache(runtime.index, payload)
-  if not restored then runtime.indexer.cacheMisses = runtime.indexer.cacheMisses + 1; return false, counts end
-  runtime.indexer.cacheHits = runtime.indexer.cacheHits + 1
-  runtime.performance.indexCacheHits = runtime.performance.indexCacheHits + 1
-  runtime.registry.state, runtime.registry.nextAttemptAt = "ready", nil
-  runtime.registry.lastCounts = {models = counts.models, configurations = counts.configurations}
-  return true, counts
-end
-
 local function initialize()
   if runtime.initialized then return end
   runtime.capabilities = adapter.getCapabilities()
@@ -1597,14 +1136,13 @@ local function initialize()
   diagnosticsModule.setEnabled(runtime.diagnostics, runtime.settings.diagnosticLogging)
   productionModules.performanceMetrics.setEnabled(runtime.performanceTelemetry, runtime.settings.performanceProfiling)
   runtime.frameBudgets = productionModules.frameBudget.create(runtime.settings.performanceBudgets)
-  local cacheHit, cacheResult = production.restoreRegistryCache()
+  if type(adapter.removeObsoleteRegistryCache) == "function" then adapter.removeObsoleteRegistryCache() end
   runtime.initialized = true
   diagnosticsModule.write(runtime.diagnostics, "I", "extension_loaded", {
     extensionVersion = EXTENSION_VERSION,
     gameVersion = adapter.getGameVersion(),
     compatibility = runtime.compatibility,
     capabilities = runtime.capabilities,
-    registryCache = {hit = cacheHit, result = cacheResult, fingerprint = runtime.catalogFingerprint},
   }, true)
 end
 
@@ -1649,22 +1187,11 @@ local function rebuildIndex()
     function()
       local ok, counts = contentIndex.finishBuild(contentJob, adapter.clock() - indexStartedAt)
       if not ok then return false, adapter.errorValue("no_eligible_content", "No eligible vehicle configurations were discovered") end
-      counts.sources = sourceCounts()
+      counts.sources = production.publisher.sourceCounts()
       runtime.performance.indexBuilds = runtime.performance.indexBuilds + 1
       runtime.performance.lastIndexDuration = counts.duration
       runtime.index.stale = false
       diagnosticsModule.write(runtime.diagnostics, "I", "content_index_built", counts, true)
-      local payload = contentIndex.cachePayload(runtime.index)
-      if payload and type(adapter.saveRegistryCache) == "function" then
-        runtime.catalogFingerprint = production.currentCatalogFingerprint()
-        local envelope = productionModules.registryCache.envelope(runtime.catalogFingerprint, payload, {
-          models = counts.models, configurations = counts.configurations, builtAt = runtime.index.builtAt,
-        })
-        local saved, saveReason = adapter.saveRegistryCache(envelope)
-        diagnosticsModule.write(runtime.diagnostics, saved and "I" or "W", "registry_cache_persisted", {
-          saved = saved, reason = saveReason,
-        }, not saved)
-      end
       if runtime.active and runtime.active.kind == "reindex" then
         finishOperation(true, "reindexed", string.format(
           "Indexed %d vehicles and %d configurations", counts.models, counts.configurations
@@ -1687,11 +1214,11 @@ production.processIncrementalIndex = function()
   )
   local elapsedMs = math.max(0, (adapter.clock() - started) * 1000)
   productionModules.performanceMetrics.record(runtime.performanceTelemetry, "registryIndexing", elapsedMs)
-  production.recordBudget("registryIndexing", elapsedMs, runtime.frameBudgets.values.indexChunkBudgetMs)
+  production.publisher.recordBudget("registryIndexing", elapsedMs, runtime.frameBudgets.values.indexChunkBudgetMs)
   if runtime.active and runtime.active.kind == "reindex" and runtime.indexer.active then
     local progress = productionModules.incrementalIndexer.snapshot(runtime.indexer).progress
     runtime.progress.label, runtime.progress.value = "Reindexing installed content", 0.1 + progress * 0.8
-    production.publishProgress(false)
+    production.publisher.publishProgress(false)
   end
   if not ok and runtime.active and runtime.active.kind == "reindex" then
     failActive(type(result) == "table" and result or adapter.errorValue(
@@ -2895,7 +2422,11 @@ failActive = function(errorData, attemptRollback, phase, context)
   end
   attributeFailure(active, failure)
   diagnosticsModule.write(runtime.diagnostics, "E", "operation_error", failure, true)
-  if attemptRollback and active and active.destructiveStarted and failure.phase ~= "rollback" and failure.phase ~= "undo" then
+  -- A Race candidate has no previous vehicle to go back to: the terminal cleanup
+  -- removes it and the scheduler retries the slot with a new one.
+  if attemptRollback and active and active.destructiveStarted and active.backgroundTarget ~= true
+    and failure.phase ~= "rollback" and failure.phase ~= "undo"
+  then
     beginRollback(failure)
   else
     finishOperation(false, failure.code, failure.message, {failure = failure})
@@ -4523,7 +4054,6 @@ local function startReindex()
     runtime.indexer.last = runtime.indexer.active
     runtime.indexer.active = nil
   end
-  if type(adapter.invalidateRegistryCache) == "function" then adapter.invalidateRegistryCache() end
   productionModules.registryReadiness.begin(runtime.registry, adapter.clock(), "manual_reindex")
   if runtime.state.state ~= "idle" then operationState.reset(runtime.state) end
   local okBegin, token = operationState.begin(runtime.state, "reindex", nil, WAIT_TIMEOUT)
@@ -4638,7 +4168,7 @@ local function rerollUnlocked(options)
   if parent then
     local preflightOk, report = production.garage.preflightVehicleDNA(parent.id, "compatible")
     if not preflightOk or not report or report.registryStatus == "registry_incompatible" then return false end
-    return startVehicleDNABaseOperation(parent, report, "mutation", true, {
+    return production.dna.startVehicleDNABaseOperation(parent, report, "mutation", true, {
       seed = seed,
       settings = runtime.settings,
       lockProfile = profile,
@@ -4725,7 +4255,7 @@ end
 local function copyDiagnostics()
   initialize()
   local serializationStarted = adapter.clock()
-  local state = publicState()
+  local state = production.publisher.publicState()
   local active = runtime.active
   local tracker = active and active.targetTracker and vehicleTargetTracker.summary(active.targetTracker, adapter.clock()) or nil
   local pending = state.transaction and state.transaction.pending or {}
@@ -4792,7 +4322,7 @@ local function copyDiagnostics()
     },
     lastResult = util.deepCopy(runtime.lastResult),
     lastFailure = util.deepCopy(runtime.lastFailure),
-    performance = production.publicPerformance(),
+    performance = production.publisher.publicPerformance(),
     recovery = vehicleRecovery.metrics(runtime.recovery),
     lineup = state.lineup and state.lineup.current and {
       episodeSeed = state.lineup.current.episodeSeed,
@@ -4826,7 +4356,7 @@ end
 
 production.exportPerformance = function()
   initialize()
-  local snapshot = production.publicPerformance()
+  local snapshot = production.publisher.publicPerformance()
   adapter.emit("SoturineChaosRandomizerPerformance", snapshot)
   return snapshot
 end
@@ -4860,395 +4390,36 @@ production.garage = productionModules.garageCoordinator.create({
   extensionVersion = EXTENSION_VERSION,
 })
 
-startVehicleDNABaseOperation = function(entry, registryReport, purpose, confirmPartial, creativeContext)
-  local kind = purpose == "replay" and "dnaReplayGeneration"
-    or purpose == "mutation" and "dnaMutation"
-    or (purpose == "restore_exact" and "dnaRestoreExact" or "dnaRestoreCompatible")
-  local okBegin, activeOrError = beginOperation(kind, {operationTimeout = DNA_RESTORE_TIMEOUT})
-  if not okBegin then setResult(false, activeOrError.code, activeOrError.message); publishState(); return false end
-  local active = activeOrError
-  active.seed = entry.generation.seed
-  active.rng = rngModule.new(active.seed)
-  active.phase = "dna_registry_preflight"
-  active.dnaEntry = entry
-  active.dnaMode = purpose == "restore_exact" and "exact"
-    or purpose == "restore_compatible" and "compatible"
-    or purpose == "mutation" and "exact" or "replay"
-  active.replayGeneration = purpose == "replay"
-  active.confirmPartial = confirmPartial == true
-  active.policy = mutationPolicy.fromSettings(entry.generation and entry.generation.settings or runtime.settings)
-  if purpose == "replay" then
-    creativeContext = type(creativeContext) == "table" and creativeContext or {}
-    active.replayLockPolicy = creativeContext.lockPolicy or "original"
-    active.lockProfileSnapshot = vehicleDNALocks.normalize(creativeContext.lockProfile)
-  elseif purpose == "mutation" then
-    creativeContext = type(creativeContext) == "table" and creativeContext or {}
-    active.creativeOperation = creativeContext.creativeOperation or "mutation"
-    active.captureOperation = entry.generation.operation
-    active.seed = creativeContext.seed
-    active.rng = rngModule.new(active.seed)
-    active.policy = mutationPolicy.fromSettings(creativeContext.settings)
-    active.lockProfileSnapshot = vehicleDNALocks.normalize(creativeContext.lockProfile)
-    active.pendingLineage = util.deepCopy(creativeContext.lineage)
-    active.mutationStrength = creativeContext.strength
-    active.allowModelChange = creativeContext.allowModelChange == true
-  end
-  active.dnaReport = registryReport
-  active.dnaDeviations = {}
-  active.dnaDeviationKeys = {}
-  for _, deviation in ipairs(registryReport.deviations or {}) do addDNADeviation(active, deviation) end
-  active.dnaAppliedParts = {}
-  active.dnaExpectedTuning = {}
-  active.dnaExpectedPaints = {}
-  active.dnaPass = 1
-  active.modelKey = entry.base.modelKey
-  active.baseConfirmed = false
-  local resolvedConfig = registryReport.configuration and registryReport.configuration.resolvedPath
-    or entry.base.configPath or entry.base.configKey
-  for _, model in ipairs(runtime.index.models or {}) do
-    if model.key == entry.base.modelKey then active.selectedModel = model; break end
-  end
-  for _, config in ipairs(runtime.index.allConfigs or {}) do
-    if config.modelKey == entry.base.modelKey and (
-      config.path == resolvedConfig or config.key == (registryReport.configuration and registryReport.configuration.resolvedKey)
-    ) then active.selectedConfig = config; break end
-  end
-  active.selectionContext = {strategy = "saved_base_frozen", modelKey = entry.base.modelKey, config = resolvedConfig}
-  local okCapture, captureError = captureOriginal(active)
-  if not okCapture then failActive(captureError, false, "dna_registry_preflight"); return false end
-  operationState.transition(runtime.state, "spawning", false)
-  local configIdentity = {
-    modelKey = entry.base.modelKey,
-    key = entry.base.configKey,
-    path = entry.base.configPath,
-    registryIdentity = entry.base.configKey ~= nil,
-  }
-  local okWait, waitError = enterWaiting(active, "dna_base_spawn", "dna_target_preflight", {
-    modelKey = entry.base.modelKey,
-    configIdentity = configIdentity,
-  }, "Loading saved Vehicle DNA base", 0.18)
-  if not okWait then failActive(waitError, false, "dna_base_spawn"); return false end
-  local okHistory, historyError = commitHistory(active)
-  if not okHistory then failActive(historyError, false, "dna_base_spawn"); return false end
-  local okReplace, replaceError = issueReplacement(active, entry.base.modelKey, resolvedConfig, "dna_base_spawn")
-  if not okReplace then failActive(replaceError, true, "dna_base_spawn"); return false end
-  return true
-end
-
-local function replayVehicleDNAGeneration(id, lockPolicy)
-  initialize()
-  if runtime.state.busy then return false end
-  local entry = vehicleDNAStorage.find(runtime.dna.library, id)
-  if not entry then setResult(false, "dna_not_found", "Vehicle DNA entry was not found"); publishState(); return false end
-  if tonumber(entry.generation and entry.generation.generatorVersion) ~= vehicleDNASchema.GENERATOR_VERSION then
-    setResult(false, "dna_replay_generator_unsupported", "This Vehicle DNA generator version cannot replay generation stages")
-    publishState()
-    return false
-  end
-  local operation = entry.generation and entry.generation.operation
-  if operation ~= "randomConfig" and operation ~= "scramble" and operation ~= "fullRandom" then
-    setResult(false, "dna_replay_operation_unsupported", "This Vehicle DNA operation cannot be replayed")
-    publishState()
-    return false
-  end
-  local preflightOk, report = production.garage.preflightVehicleDNA(id, "compatible")
-  if not preflightOk or not report or report.registryStatus == "registry_incompatible" then return false end
-  runtime.dna.selectedId = id
-  lockPolicy = lockPolicy == "current" and "current" or "original"
-  local lockProfile = lockPolicy == "current" and runtime.settings.lockProfile or entry.lockProfile
-  return startVehicleDNABaseOperation(entry, report, "replay", true, {lockPolicy = lockPolicy, lockProfile = lockProfile})
-end
-
-local function replayVehicleDNA(id)
-  return replayVehicleDNAGeneration(id, "original")
-end
-
-local function mutateVehicleDNA(id, strength, options)
-  initialize()
-  if runtime.state.busy then return false end
-  local entry = vehicleDNAStorage.find(runtime.dna.library, id)
-  if not entry then setResult(false, "dna_not_found", "Vehicle DNA entry was not found"); publishState(); return false end
-  if not vehicleDNAMutations.validateStrength(strength) then
-    setResult(false, "mutation_strength_invalid", "Mutation strength must be small, medium, or wild"); publishState(); return false
-  end
-  options = type(options) == "table" and options or {}
-  local index = math.max(1, math.floor(tonumber(options.mutationIndex) or vehicleDNAMutations.nextIndex(runtime.dna.library, id)))
-  local seed, seedError = vehicleDNAMutations.deriveSeed(entry.generation.seed, entry.id, index, strength)
-  if not seed then setResult(false, seedError, "Mutation seed could not be derived"); publishState(); return false end
-  local lineage, lineageError = vehicleDNAMutations.lineage(entry, index, strength, "mutation")
-  if not lineage then setResult(false, lineageError, "Mutation lineage limit reached"); publishState(); return false end
-  lineage.mutationSeed = seed
-  local mutationSettings = vehicleDNAMutations.settingsForStrength(entry.generation.settings, strength)
-  local preflightOk, report = production.garage.preflightVehicleDNA(id, "compatible")
-  if not preflightOk or not report or report.registryStatus == "registry_incompatible" then return false end
-  runtime.dna.selectedId = id
-  return startVehicleDNABaseOperation(entry, report, "mutation", true, {
-    seed = seed,
-    settings = mutationSettings,
-    lockProfile = runtime.settings.lockProfile,
-    lineage = lineage,
-    strength = strength,
-    allowModelChange = strength == "wild" and not vehicleDNALocks.requiresModel(runtime.settings.lockProfile),
-  })
-end
-
-local function restoreVehicleDNA(id, mode, confirmPartial)
-  initialize()
-  if runtime.state.busy then return false end
-  mode = mode == "compatible" and "compatible" or "exact"
-  local entry = vehicleDNAStorage.find(runtime.dna.library, id)
-  if not entry then setResult(false, "dna_not_found", "Vehicle DNA entry was not found"); publishState(); return false end
-  local preflightOk, report = production.garage.preflightVehicleDNA(id, mode)
-  if not preflightOk or type(report) ~= "table" then return false end
-  if report.registryStatus == "registry_incompatible" or report.status == "incompatible" then return false end
-  if mode == "exact" and report.status ~= "exact" and report.status ~= "target_inspection_required" then
-    setResult(false, "dna_registry_preflight_incompatible", "Restore Exact registry preflight is incompatible", report)
-    publishState(); return false
-  end
-  if mode == "compatible" and report.status == "partial" and confirmPartial ~= true then
-    setResult(false, "dna_partial_authorization_required", "Restore Compatible requires authorization for a partial result", report)
-    publishState()
-    return false
-  end
-  return startVehicleDNABaseOperation(entry, report, mode == "exact" and "restore_exact" or "restore_compatible", confirmPartial)
-end
-
-runDNATargetPreflight = function(active)
-  active.phase = "dna_target_preflight"
-  setProgress("Inspecting loaded Vehicle DNA target", 0.24)
-  local environment, environmentError = production.garage.dnaEnvironment(active.dnaEntry)
-  if not environment then failActive(environmentError, true, "dna_target_preflight"); return end
-  local inspectionMode = active.creativeOperation and "compatible"
-    or active.dnaMode == "exact" and "exact" or "compatible"
-  local report = vehicleDNACompatibility.evaluate(active.dnaEntry, environment, inspectionMode)
-  active.dnaTargetReport = report
-  runtime.dna.preflight = report
-  for _, deviation in ipairs(report.deviations or {}) do addDNADeviation(active, deviation) end
-  diagnosticsModule.write(runtime.diagnostics, "I", "dna_target_preflight", report, true)
-  if (report.status == "target_inspection_required" and not active.creativeOperation) or report.status == "incompatible" then
-    failActive(adapter.errorValue("dna_target_preflight_incompatible", "Loaded Vehicle DNA target is incompatible", {report = report}), true, "dna_target_preflight")
-    return
-  end
-  if active.dnaMode == "exact" and not active.creativeOperation and report.status ~= "exact" then
-    failActive(adapter.errorValue("dna_target_preflight_incompatible", "Restore Exact target inspection found differences", {report = report}), true, "dna_target_preflight")
-    return
-  end
-  if report.status == "partial" and active.dnaMode ~= "replay" and not active.confirmPartial then
-    failActive(adapter.errorValue("dna_partial_authorization_required", "Partial target restore was not authorized", {report = report}), true, "dna_target_preflight")
-    return
-  end
-  active.dnaTargetStatus = report.status
-  if active.replayGeneration then
-    if active.dnaEntry.generation.operation == "randomConfig" then
-      local transitioned, transitionError = operationState.transition(runtime.state, "validating", false)
-      if not transitioned then failActive(adapter.errorValue("state_error", transitionError), true, "dna_replay_verification"); return end
-      local safe, safetyOrError = validateFinalVehicle(active, "dna_replay")
-      if safe == nil then return end
-      if not safe then
-        local decision = safetyOrError and safetyOrError.context and safetyOrError.context.decision
-        if decision == validator.DECISIONS.UNKNOWN_OR_PENDING then
-          production.preserveUnconfirmedSafetyResult(active, safetyOrError.context.safety, "dna_replay_verification")
-        else
-          failActive(safetyOrError, decision == validator.DECISIONS.INVALID_CONFIRMED, "dna_replay_verification")
-        end
-        return
-      end
-      completeReplayGeneration(active, safetyOrError)
-    else
-      active.pass = 1
-      active.previousScan = nil
-      active.deferredPaths = {}
-      active.mutatedPaths = {}
-      operationState.transition(runtime.state, "scanning", false)
-      processMutationPass(active)
-    end
-    return
-  end
-  operationState.transition(runtime.state, "scanning", false)
-  processDNAParts(active)
-end
-
-processDNAParts = function(active)
-  if not operationState.isCurrent(runtime.state, active.token) then return end
-  if active.recoveryOnly then guardMutationWrite(active, "dna_parts"); return end
-  active.phase = "dna_parts"
-  local okSnapshot, snapshot = adapter.getCurrentSlotSnapshot(
-    active.vehicleId, active.backgroundTarget == true
-  )
-  if not okSnapshot then failActive(snapshot, true, "dna_parts"); return end
-  local scan, scanError = slotScanner.scan(snapshot.tree, snapshot.metadataByPath)
-  if not scan then failActive(adapter.errorValue(scanError, "Vehicle DNA parts scan failed"), true, "dna_parts"); return end
-  if not active.safetyBaseline then
-    active.safetyBaseline = validator.buildGraph(scan, safetyContext(active, snapshot), {
-      allowMissingParts = active.policy and active.policy.allowMissingParts == true,
-    })
-  end
-  local tree, batch, issues = vehicleDNARestore.planPartsPass(active.dnaEntry, scan, active.dnaMode)
-  for _, issue in ipairs(issues or {}) do addDNADeviation(active, issue) end
-  if not tree then
-    failActive(adapter.errorValue("dna_parts_incompatible", "Saved Vehicle DNA parts are unavailable", {issues = issues}), true, "dna_parts")
-    return
-  end
-  local scanState = {}
-  for _, slot in ipairs(scan.slots or {}) do scanState[#scanState + 1] = {path = slot.path, partName = slot.currentPart} end
-  local scanFingerprint = vehicleDNAFingerprint.fingerprint(scanState)
-  if not active.dnaPassBudget then
-    active.dnaPassBudget = vehicleDNAPassBudget.create(
-      active.dnaEntry.metrics and active.dnaEntry.metrics.maxDepth,
-      scan.metrics and scan.metrics.maxDepth,
-      active.startedAt,
-      DNA_RESTORE_TIMEOUT
-    )
-  end
-  local progressOk, progressReason = vehicleDNAPassBudget.observe(active.dnaPassBudget, scanFingerprint, #batch, adapter.clock())
-  if not progressOk then
-    failActive(adapter.errorValue(progressReason, "Vehicle DNA restore stopped because the parts tree did not make bounded progress", {
-      pass = active.dnaPassBudget.pass, passLimit = active.dnaPassBudget.passLimit,
-      pending = #batch, scanFingerprint = scanFingerprint,
-    }), true, "dna_parts")
-    return
-  end
-  if #batch == 0 then
-    operationState.transition(runtime.state, "tuning", false)
-    startDNATuning(active)
-    return
-  end
-  operationState.transition(runtime.state, "mutating", false)
-  local expected = {}
-  for _, change in ipairs(batch) do
-    expected[change.slotPath] = change.selectedPart
-    active.dnaAppliedParts[change.slotPath] = change.selectedPart
-  end
-  active.currentBatch = util.deepCopy(batch)
-  local okWait, waitError = enterWaiting(active, "dna_parts", "dna_parts", {
-    vehicleId = active.vehicleId, modelKey = active.dnaEntry.final.modelKey, parts = expected,
-  }, "Restoring Vehicle DNA parts", 0.25 + math.min(active.dnaPass / active.dnaPassBudget.passLimit, 1) * 0.42)
-  if not okWait then failActive(waitError, true, "dna_parts"); return end
-  bindMutationPlan(active, "dna_parts")
-  local guardOk, guardError = guardMutationWrite(active, "dna_parts")
-  if not guardOk then failActive(guardError, true, "dna_parts"); return end
-  local okApply, applyError = adapter.applyPartsTree(
-    tree, active.reloadWriteTarget and active.reloadWriteTarget.vehicleId,
-    active.backgroundTarget == true
-  )
-  if not okApply then failActive(applyError, true, "dna_parts"); return end
-  noteSuccessfulWrite(active, "dna_parts")
-  active.dnaPass = active.dnaPass + 1
-end
-
-startDNATuning = function(active)
-  if active.recoveryOnly then guardMutationWrite(active, "dna_tuning"); return end
-  active.phase = "dna_tuning"
-  if not runtime.capabilities.scrambleTuning then
-    if active.dnaMode == "exact" and #(active.dnaEntry.final.tuning or {}) > 0 then
-      failActive(adapter.errorValue("dna_tuning_capability_missing", "Restore Exact requires tuning read/write capability"), true, "dna_tuning")
-      return
-    end
-    addDNADeviation(active, {phase = "execution", reason = "tuning_capability_missing"})
-    operationState.transition(runtime.state, "painting", false)
-    startDNAPaint(active)
-    return
-  end
-  local okSnapshot, snapshot = adapter.getTuningSnapshot(
-    active.vehicleId, active.backgroundTarget == true
-  )
-  if not okSnapshot then failActive(snapshot, true, "dna_tuning"); return end
-  local values, issues = vehicleDNARestore.tuningValues(active.dnaEntry, snapshot.variables, active.dnaMode)
-  active.dnaExpectedTuning = util.deepCopy(values)
-  for _, issue in ipairs(issues) do
-    issue.phase = issue.phase or "execution"
-    addDNADeviation(active, issue)
-  end
-  if active.dnaMode == "exact" and #issues > 0 then
-    failActive(adapter.errorValue("dna_tuning_incompatible", "Restore Exact tuning preconditions changed", {issues = issues}), true, "dna_tuning")
-    return
-  end
-  if next(values) == nil then operationState.transition(runtime.state, "painting", false); startDNAPaint(active); return end
-  local okWait, waitError = enterWaiting(active, "dna_tuning", "dna_paint", {
-    vehicleId = active.vehicleId, modelKey = active.dnaEntry.final.modelKey, tuning = values,
-  }, "Restoring Vehicle DNA tuning", 0.76)
-  if not okWait then failActive(waitError, true, "dna_tuning"); return end
-  bindMutationPlan(active, "dna_tuning")
-  local guardOk, guardError = guardMutationWrite(active, "dna_tuning")
-  if not guardOk then failActive(guardError, true, "dna_tuning"); return end
-  local okApply, applyError = adapter.applyTuning(
-    values, active.reloadWriteTarget and active.reloadWriteTarget.vehicleId,
-    active.backgroundTarget == true
-  )
-  if not okApply then failActive(applyError, true, "dna_tuning"); return end
-  noteSuccessfulWrite(active, "dna_tuning")
-end
-
-startDNAPaint = function(active)
-  if active.recoveryOnly then guardMutationWrite(active, "dna_paint"); return end
-  active.phase = "dna_paint"
-  local saved = active.dnaEntry.final.paints or {}
-  if #saved == 0 then validateDNAFinal(active); return end
-  if not runtime.capabilities.scramblePaint then
-    if active.dnaMode == "exact" then failActive(adapter.errorValue("dna_paint_capability_missing", "Restore Exact requires paint read/write capability"), true, "dna_paint"); return end
-    addDNADeviation(active, {phase = "execution", reason = "paint_capability_missing"})
-    validateDNAFinal(active)
-    return
-  end
-  local okPaints, current = adapter.getPaints(active.vehicleId, active.backgroundTarget == true)
-  if not okPaints then failActive(current, true, "dna_paint"); return end
-  local payload = util.deepCopy(saved)
-  if active.dnaMode == "exact" and #current ~= #saved then
-    failActive(adapter.errorValue("dna_paint_layer_mismatch", "Restore Exact paint layer count changed", {expected = #saved, actual = #current}), true, "dna_paint")
-    return
-  elseif active.dnaMode == "compatible" and #payload > #current then
-    while #payload > #current do table.remove(payload) end
-    addDNADeviation(active, {phase = "execution", reason = "paint_layers_omitted", expected = #saved, actual = #current})
-  end
-  if #payload == 0 then validateDNAFinal(active); return end
-  setLifecyclePhase(active, "applying_paint", false, "dna_paint_write")
-  bindMutationPlan(active, "dna_paint")
-  local guardOk, guardError = guardMutationWrite(active, "dna_paint")
-  if not guardOk then failActive(guardError, true, "dna_paint"); return end
-  local okApply, applyResult = adapter.applyPaints(
-    payload, active.vehicleId, active.backgroundTarget == true
-  )
-  if not okApply then failActive(applyResult, true, "dna_paint"); return end
-  noteSuccessfulWrite(active, "dna_paint")
-  active.dnaExpectedPaints = payload
-  if applyResult.confirmationRequired then
-    operationState.transition(runtime.state, "waitingForReload", PAINT_CONFIRM_TIMEOUT)
-    active.paintConfirmation = paintVerification.createDeferred(applyResult.expected, adapter.clock(), PAINT_CONFIRM_TIMEOUT, 0.1, 12)
-    setLifecyclePhase(active, "verifying_paint", PAINT_CONFIRM_TIMEOUT, "dna_paint_readback")
-    active.paintConfirmation.context = operationState.captureContext(
-      runtime.state, active.operationCurrentTarget
-    )
-    setProgress("Confirming Vehicle DNA paint read-back", 0.91)
-    return
-  end
-  validateDNAFinal(active)
-end
-
-validateDNAFinal = function(active)
-  if production.ensureEnergyStorageFloor(active, "dna_validation") then return end
-  active.phase = "dna_validation"
-  local transitioned, transitionError = operationState.transition(runtime.state, "validating", false)
-  if not transitioned then
-    failActive(adapter.errorValue("state_error", transitionError), true, "dna_validation")
-    return
-  end
-  local safe, safetyOrError = validateFinalVehicle(active, "dna_validation")
-  if safe == nil then return end
-  if not safe then
-    local decision = safetyOrError and safetyOrError.context and safetyOrError.context.decision
-    if decision == validator.DECISIONS.UNKNOWN_OR_PENDING then
-      production.preserveUnconfirmedSafetyResult(active, safetyOrError.context.safety, "dna_validation")
-    else
-      failActive(adapter.errorValue("dna_validation_failed", "Restored Vehicle DNA failed safety validation", {
-        cause = safetyOrError, decision = decision,
-      }), decision == validator.DECISIONS.INVALID_CONFIRMED, "dna_validation")
-    end
-    return
-  end
-
-  active.dnaSafetyResult = util.deepCopy(safetyOrError)
-  verifyDNAFinal(active)
-end
+production.dna = productionModules.dnaApplication.create({
+  runtime = runtime,
+  adapter = adapter,
+  garage = production.garage,
+  ensureEnergyStorageFloor = production.ensureEnergyStorageFloor,
+  preserveUnconfirmedSafetyResult = production.preserveUnconfirmedSafetyResult,
+  initialize = initialize,
+  setResult = setResult,
+  publishState = publishState,
+  setProgress = setProgress,
+  setLifecyclePhase = setLifecyclePhase,
+  beginOperation = beginOperation,
+  captureOriginal = captureOriginal,
+  enterWaiting = enterWaiting,
+  issueReplacement = issueReplacement,
+  chooseConfiguration = chooseConfiguration,
+  bindMutationPlan = bindMutationPlan,
+  guardMutationWrite = guardMutationWrite,
+  noteSuccessfulWrite = noteSuccessfulWrite,
+  commitHistory = commitHistory,
+  safetyContext = safetyContext,
+  validateFinalVehicle = validateFinalVehicle,
+  completeReplayGeneration = completeReplayGeneration,
+  processMutationPass = processMutationPass,
+  addDNADeviation = addDNADeviation,
+  failActive = failActive,
+  finishOperation = finishOperation,
+  restoreTimeout = DNA_RESTORE_TIMEOUT,
+  paintConfirmTimeout = PAINT_CONFIRM_TIMEOUT,
+})
 
 production.resumeSafetyContinuation = function(active, continuation)
   if not active or not operationState.isCurrent(runtime.state, active.token) then return false end
@@ -5257,7 +4428,7 @@ production.resumeSafetyContinuation = function(active, continuation)
   elseif continuation == "chaos" then
     completeChaos(active)
   elseif continuation == "dna_validation" then
-    validateDNAFinal(active)
+    production.dna.validateDNAFinal(active)
   elseif continuation == "dna_replay" then
     local safe, safetyOrError = validateFinalVehicle(active, "dna_replay")
     if safe == nil then return true end
@@ -5277,129 +4448,6 @@ production.resumeSafetyContinuation = function(active, continuation)
     ), "validation")
   end
   return true
-end
-
-local function continueCreativeFromParent(active, capture, scan)
-  local lockReport = vehicleDNALocks.preflight(
-    active.lockProfileSnapshot,
-    active.dnaEntry.final.modelKey,
-    capture.selectedConfiguration,
-    scan
-  )
-  if not lockReport.valid then
-    failActive(adapter.errorValue("creative_lock_unresolved", "Creative locks do not resolve on the parent final state", {
-      lockReport = lockReport,
-    }), true, "creative_lock_preflight")
-    return
-  end
-  active.parentFinalState = util.deepCopy(capture)
-  active.parentFinalRestored = true
-  active.dnaMode = nil
-  active.dnaAppliedParts = nil
-  active.dnaExpectedTuning = nil
-  active.dnaExpectedPaints = nil
-  active.dnaPassBudget = nil
-  active.pass = 1
-  active.previousScan = nil
-  active.deferredPaths = {}
-  active.mutatedPaths = {}
-  active.safetyBaseline = nil
-  active.modelKey = active.dnaEntry.final.modelKey
-  if active.allowModelChange then
-    operationState.transition(runtime.state, "selecting", false)
-    active.excludeModelKey = active.dnaEntry.final.modelKey
-    local model, config, selectionError = chooseConfiguration(active)
-    active.excludeModelKey = nil
-    if not model then failActive(selectionError, true, "creative_selection"); return end
-    active.selectedModel = model
-    active.selectedConfig = config
-    active.modelKey = model.key
-    active.configIdentity = adapter.prepareConfigExpectation(config)
-    operationState.transition(runtime.state, "spawning", false)
-    local okWait, waitError = enterWaiting(active, "spawn", "creativeMutationSpawn", {
-      modelKey = model.key,
-      configIdentity = active.configIdentity,
-    }, "Loading Wild mutation vehicle", 0.28)
-    if not okWait then failActive(waitError, true, "creative_selection"); return end
-    local okReplace, replaceError = issueReplacement(active, model.key, config.path or config.key, "spawn")
-    if not okReplace then failActive(replaceError, true, "creative_selection"); return end
-    return
-  end
-  operationState.transition(runtime.state, "scanning", false)
-  processMutationPass(active)
-end
-
-verifyDNAFinal = function(active)
-  active.phase = "dna_final_verification"
-  setProgress("Verifying restored Vehicle DNA", 0.96)
-  local okCapture, capture = adapter.captureCurrentState(
-    active.kind, active.seed, active.vehicleId, active.backgroundTarget == true
-  )
-  if not okCapture then failActive(capture, true, "dna_final_verification"); return end
-  local okSnapshot, snapshot = adapter.getCurrentSlotSnapshot(
-    active.vehicleId, active.backgroundTarget == true
-  )
-  if not okSnapshot then failActive(snapshot, true, "dna_final_verification"); return end
-  local scan, scanError = slotScanner.scan(snapshot.tree, snapshot.metadataByPath)
-  if not scan then failActive(adapter.errorValue(scanError, "Vehicle DNA final verification scan failed"), true, "dna_final_verification"); return end
-  local failures = {}
-  for _, saved in ipairs(active.dnaEntry.final.slots or {}) do
-    local current = vehicleDNACompatibility.resolveSlot(saved, scan, active.dnaEntry.final.modelKey)
-    if active.dnaMode == "exact" then
-      if not current or current.currentPart ~= saved.partName then failures[#failures + 1] = {path = saved.path, reason = "slot_readback_mismatch"} end
-    elseif current then
-      local available = saved.partName == "" or current.currentPart == saved.partName
-      for _, candidate in ipairs(current.candidates or {}) do
-        if candidate == saved.partName then available = true; break end
-      end
-      if available and current.currentPart ~= saved.partName then
-        failures[#failures + 1] = {path = current.path, reason = "compatible_slot_readback_mismatch"}
-      end
-    end
-  end
-  local expectedTuning = active.dnaMode == "exact" and {} or active.dnaExpectedTuning
-  if active.dnaMode == "exact" then
-    for _, saved in ipairs(active.dnaEntry.final.tuning or {}) do
-      expectedTuning[saved.name] = active.energyGuardOverrides and active.energyGuardOverrides[saved.name]
-        or saved.value
-    end
-  end
-  for name, expected in pairs(expectedTuning or {}) do
-    local actual = tonumber(capture.tuning and capture.tuning[name])
-    if not actual or math.abs(actual - expected) > 1e-8 then
-      failures[#failures + 1] = {
-        name = name,
-        reason = "tuning_readback_mismatch",
-        expected = expected,
-        actual = actual,
-      }
-    end
-  end
-  if active.dnaMode == "compatible" and #(active.dnaExpectedPaints or {}) > 0 then
-    local paintsMatch, paintReason = paintVerification.compare(active.dnaExpectedPaints, capture.paints or {})
-    if not paintsMatch then failures[#failures + 1] = {reason = paintReason or "compatible_paint_readback_mismatch"} end
-  end
-  if active.dnaMode == "exact" then
-    local paintsMatch, paintReason = paintVerification.compare(active.dnaEntry.final.paints or {}, capture.paints or {})
-    if not paintsMatch or #(active.dnaEntry.final.paints or {}) ~= #(capture.paints or {}) then
-      failures[#failures + 1] = {reason = paintReason or "paint_readback_mismatch"}
-    end
-    if #scan.slots ~= #(active.dnaEntry.final.slots or {}) then failures[#failures + 1] = {reason = "slot_topology_mismatch"} end
-  end
-  if #failures > 0 then
-    failActive(adapter.errorValue("dna_final_verification_failed", "Restored Vehicle DNA diverged during final verification", {failures = failures}), true, "dna_final_verification")
-    return
-  end
-  if active.creativeOperation == "mutation" or active.creativeOperation == "reroll_unlocked" then
-    continueCreativeFromParent(active, capture, scan)
-    return
-  end
-  local status = active.dnaMode == "exact" and "exact" or (#active.dnaDeviations > 0 and "partial" or "compatible")
-  finishOperation(true, "dna_restore_" .. status, "Vehicle DNA restored: " .. status, {
-    restoreStatus = status, dnaId = active.dnaEntry.id, deviations = util.deepCopy(active.dnaDeviations),
-    exact = status == "exact", verified = true, safety = util.deepCopy(active.dnaSafetyResult),
-    energyStorages = util.deepCopy(active.energyGuardReport),
-  })
 end
 
 local function completeStableTarget(vehicleId, verificationState, verificationDetails)
@@ -5543,7 +4591,7 @@ local function completeStableTarget(vehicleId, verificationState, verificationDe
       operationState.transition(runtime.state, "scanning", false)
       processMutationPass(active)
     elseif originPhase and originPhase:find("dna", 1, true) then
-      validateDNAFinal(active)
+      production.dna.validateDNAFinal(active)
     elseif active.kind == "randomConfig" then
       production.completeRandomConfig(active, verificationDetails)
     else
@@ -5601,7 +4649,7 @@ local function completeStableTarget(vehicleId, verificationState, verificationDe
     if continuation == "random_config" then
       production.completeRandomConfig(active, verificationDetails)
     elseif continuation == "dna_validation" then
-      validateDNAFinal(active)
+      production.dna.validateDNAFinal(active)
     else
       completeChaos(active)
     end
@@ -5628,14 +4676,14 @@ local function completeStableTarget(vehicleId, verificationState, verificationDe
     active.baseConfirmed = true
     active.dnaPass = 1
     operationState.transition(runtime.state, "scanning", false)
-    runDNATargetPreflight(active)
+    production.dna.runDNATargetPreflight(active)
   elseif completedPhase == "dna_parts" then
     active.currentBatch = nil
     operationState.transition(runtime.state, "scanning", false)
-    processDNAParts(active)
+    production.dna.processDNAParts(active)
   elseif completedPhase == "dna_tuning" then
     operationState.transition(runtime.state, "painting", false)
-    startDNAPaint(active)
+    production.dna.startDNAPaint(active)
   end
 end
 
@@ -6153,7 +5201,6 @@ end
 local function onModStateChanged(modData)
   runtime.index.stale = true
   if runtime.indexer.active then productionModules.incrementalIndexer.cancel(runtime.indexer, "mod_state_changed") end
-  if type(adapter.invalidateRegistryCache) == "function" then adapter.invalidateRegistryCache() end
   productionModules.registryReadiness.begin(runtime.registry, adapter.clock(), "mod_state_changed")
   contentIndex.clearFailures(runtime.index)
   diagnosticsModule.write(runtime.diagnostics, "I", "content_index_invalidated", {
@@ -6210,7 +5257,7 @@ local function cancelDeveloperStress()
 end
 
 local function getDeveloperStressState()
-  return publicStressState()
+  return production.publisher.publicStressState()
 end
 
 production.race = productionModules.raceCoordinator.create({
@@ -6220,7 +5267,7 @@ production.race = productionModules.raceCoordinator.create({
   rebuildIndex = rebuildIndex,
   setResult = setResult,
   publishState = publishState,
-  publishRace = production.publishRace,
+  publishRace = production.publisher.publishRace,
   cancelCurrentOperation = cancelCurrentOperation,
   runActionInternal = runActionInternal,
   localImportCompatibility = production.garage.localImportCompatibility,
@@ -6229,9 +5276,10 @@ production.race = productionModules.raceCoordinator.create({
 
 production.ai = productionModules.aiCoordinator.create({
   runtime = runtime, adapter = adapter, setResult = setResult, publishState = publishState,
-  publishRace = production.publishRace, respawnManagedVehicle = production.race.respawnManagedVehicle,
+  publishRace = production.publisher.publishRace, respawnManagedVehicle = production.race.respawnManagedVehicle,
 })
 production.race.connectAI(production.ai)
+production.publisher.connectAI(production.ai)
 
 startStressIteration = function()
   local stress = runtime.stress
@@ -6313,7 +5361,7 @@ local function processPaintConfirmation()
       local okPaints, paints = adapter.getPaints(active.vehicleId, active.backgroundTarget == true)
       if okPaints and active.paintLedger then paintCoverageLedger.readBack(active.paintLedger, paints) end
       if active.kind == "dnaRestoreExact" or active.kind == "dnaRestoreCompatible" then
-        validateDNAFinal(active)
+        production.dna.validateDNAFinal(active)
       else
         completeChaos(active)
       end
@@ -6594,6 +5642,7 @@ production.updatePreview = function()
 end
 
 local function onUpdate(dtReal, dtSim, dtRaw)
+  if type(adapter.beginFrame) == "function" then adapter.beginFrame() end
   local updateStarted = adapter.clock()
   local pauseKnown, paused = false, nil
   if type(adapter.getPauseState) == "function" then
@@ -6848,7 +5897,7 @@ local function onUpdate(dtReal, dtSim, dtRaw)
   )
   productionModules.performanceMetrics.record(runtime.performanceTelemetry, "raceGeneration", math.max(0, (adapter.clock() - raceStarted) * 1000))
   if runtime.pendingProgressPublish and productionModules.uiPublisher.due(runtime.uiPublisher, adapter.clock(), false) then
-    production.publishProgress(true)
+    production.publisher.publishProgress(true)
   end
   local updateElapsedMs = math.max(0, (adapter.clock() - updateStarted) * 1000)
   if runtime.active then
@@ -6860,7 +5909,7 @@ local function onUpdate(dtReal, dtSim, dtRaw)
   local mode = runtime.lineup.current and runtime.lineup.current.active and "race"
     or runtime.state.busy and "busy" or "idle"
   local budget = productionModules.frameBudget.budgetFor(runtime.frameBudgets, mode)
-  production.recordBudget("onUpdate:" .. mode, updateElapsedMs, budget)
+  production.publisher.recordBudget("onUpdate:" .. mode, updateElapsedMs, budget)
 end
 
 production.onExtensionLoaded = function()
@@ -6949,11 +5998,11 @@ M.confirmVehicleDNAPackageImport = production.garage.confirmVehicleDNAPackageImp
 M.captureVehicleDNAThumbnail = production.garage.captureVehicleDNAThumbnail
 M.removeVehicleDNAThumbnail = production.garage.removeVehicleDNAThumbnail
 M.preflightVehicleDNA = production.garage.preflightVehicleDNA
-M.replayVehicleDNA = replayVehicleDNA
-M.replayVehicleDNAGeneration = replayVehicleDNAGeneration
+M.replayVehicleDNA = production.dna.replayVehicleDNA
+M.replayVehicleDNAGeneration = production.dna.replayVehicleDNAGeneration
 M.pureSeedReplayVehicleDNA = production.garage.pureSeedReplayVehicleDNA
-M.mutateVehicleDNA = mutateVehicleDNA
-M.restoreVehicleDNA = restoreVehicleDNA
+M.mutateVehicleDNA = production.dna.mutateVehicleDNA
+M.restoreVehicleDNA = production.dna.restoreVehicleDNA
 
 production.uiCommandHandlers = {
   requestState = function() requestState(); return true end,
@@ -6990,10 +6039,10 @@ production.uiCommandHandlers = {
   captureVehicleDNAThumbnail = production.garage.captureVehicleDNAThumbnail,
   removeVehicleDNAThumbnail = production.garage.removeVehicleDNAThumbnail,
   preflightVehicleDNA = production.garage.preflightVehicleDNA,
-  replayVehicleDNAGeneration = replayVehicleDNAGeneration,
+  replayVehicleDNAGeneration = production.dna.replayVehicleDNAGeneration,
   pureSeedReplayVehicleDNA = production.garage.pureSeedReplayVehicleDNA,
-  mutateVehicleDNA = mutateVehicleDNA,
-  restoreVehicleDNA = restoreVehicleDNA,
+  mutateVehicleDNA = production.dna.mutateVehicleDNA,
+  restoreVehicleDNA = production.dna.restoreVehicleDNA,
   setVehicleDNAPage = production.garage.setVehicleDNAPage,
   lockVehicle = production.locks.lockVehicle,
   lockConfiguration = production.locks.lockConfiguration,

@@ -53,7 +53,7 @@ local function drivability(validation)
   if validation.valid == false or #(validation.failures or {}) > 0 then
     return M.DRIVABILITY.UNDRIVABLE, "functional_evidence_missing"
   end
-  if #(validation.warnings or {}) > 0 or #(validation.missingParts or {}) > 0
+  if #(validation.warnings or {}) > 0
     or classification == "intentional_non_drivable_shell"
   then return M.DRIVABILITY.PARTIAL, "functional_warnings_present" end
   if classification == "unknown" then return M.DRIVABILITY.UNKNOWN, "classification_unknown" end

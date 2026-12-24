@@ -499,4 +499,47 @@ tests.v080_background_spawn_and_respawn_never_seat_the_player = function()
   if not ok then error(failure, 0) end
 end
 
+-- Seen live: BeamNG froze for 63 s inside one frame while loading a truck and the
+-- 45 s deadline of the operation expired before anything could be observed.
+tests.v080_a_frozen_frame_does_not_use_up_operation_deadlines = function()
+  local original, now = os.clockhp, 100
+  os.clockhp = function() return now end
+  adapter.beginFrame()
+  local started = adapter.clock()
+  now = now + 0.016; adapter.beginFrame()
+  local normal = adapter.clock() - started
+  now = now + 63
+  local during = adapter.clock() - started
+  adapter.beginFrame()
+  local after = adapter.clock() - started
+  for _ = 1, 120 do now = now + 0.5; adapter.beginFrame() end
+  local slowFrames = adapter.clock() - started - after
+  os.clockhp = original
+  adapter.beginFrame()
+  truthy(math.abs(normal - 0.016) < 1e-9)
+  truthy(during <= 1.1); truthy(after <= 1.1); truthy(after >= during)
+  truthy(math.abs(slowFrames - 60) < 1e-6)
+end
+
+-- vdata.energyStorage lists only {type, name}; the tank itself is vdata.mainTank.
+tests.v080_fuel_capacity_is_read_from_the_named_storage_section = function()
+  local manager, object, enabled = core_vehicle_manager, getObjectByID, be
+  local vehicle = {getID = function() return 42 end, getJBeamFilename = function() return "hopper" end}
+  getObjectByID = function(id) return id == 42 and vehicle or nil end
+  be = {getPlayerVehicleID = function() return 42 end, getPlayerVehicle = function() return vehicle end}
+  core_vehicle_manager = {getVehicleData = function() return {
+    config = {vars = {["$fuel"] = 60}},
+    vdata = {
+      variables = {["$fuel"] = {name = "$fuel", unit = "L", min = 0, max = 90, default = 90}},
+      energyStorage = {{type = "fuelTank", name = "mainTank"}},
+      mainTank = {energyType = "gasoline", fuelCapacity = 90, startingFuelCapacity = 60},
+    },
+  } end}
+  local ok, snapshot = adapter.getTuningSnapshot(42)
+  core_vehicle_manager, getObjectByID, be = manager, object, enabled
+  truthy(ok, type(snapshot) == "table" and snapshot.code)
+  local report = S.energyStorageGuard.analyze(snapshot, 0.1)
+  equal(report.storages[1].capacity, 90); equal(report.storages[1].status, "confirmed"); truthy(report.confirmed)
+end
+
 return tests
