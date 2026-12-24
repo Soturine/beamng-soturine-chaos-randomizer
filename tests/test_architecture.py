@@ -61,7 +61,7 @@ class ProductionModuleGraphTests(unittest.TestCase):
         main = (MODULE_ROOT / "main.lua").read_text(encoding="utf-8")
 
         self.assertIn("core_vehicle_partmgmt.setConfigOfVehicle", adapter)
-        self.assertIn("backgroundTarget = true", main)
+        self.assertIn("backgroundTarget = true", (MODULE_ROOT / "raceCoordinator.lua").read_text(encoding="utf-8"))
         self.assertIn('"background_owned"', adapter)
 
         candidate_block = main[
