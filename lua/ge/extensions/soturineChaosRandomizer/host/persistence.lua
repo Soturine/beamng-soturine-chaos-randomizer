@@ -88,6 +88,19 @@ local function loadDNALibraryBackup()
   return true, type(result) == "table" and util.deepCopy(result) or nil
 end
 
+-- A copy of a library that could not be read in full, under a name that no save uses.
+local function preserveDNALibrary(library)
+  if type(jsonWriteFile) ~= "function" then
+    return false, core.errorValue("dna_storage_unavailable", "Vehicle DNA JSON storage is unavailable")
+  end
+  -- One copy per revision: opening the game again does not pile up equal files.
+  local revision = math.max(0, math.floor(tonumber(type(library) == "table" and library.revision) or 0))
+  local path = DNA_LIBRARY_PATH:gsub("%.json$", string.format(".unreadable-%.0f.json", revision))
+  local ok, written = pcall(jsonWriteFile, path, util.deepCopy(library), true, nil, true)
+  if not ok or written == false then return false, core.errorValue("dna_storage_preserve_failed", "The Vehicle DNA library copy failed") end
+  return true, {path = path}
+end
+
 local function saveDNALibrary(library, lastKnownGood)
   if type(jsonReadFile) ~= "function" or type(jsonWriteFile) ~= "function" then
     return false, core.errorValue("dna_storage_unavailable", "Vehicle DNA JSON storage is unavailable")
@@ -106,7 +119,7 @@ local function saveDNALibrary(library, lastKnownGood)
       return false, core.errorValue("dna_storage_recovery_failed", "Vehicle DNA storage failed and last-known-good could not be restored", {cause = cause})
     end
     local recovered = read(DNA_LIBRARY_PATH)
-    if type(recovered) ~= "table" or not util.deepEqual(recovered, lastKnownGood, 1e-10) then
+    if type(recovered) ~= "table" or not util.deepEqual(recovered, lastKnownGood, util.FILE_PRECISION) then
       return false, core.errorValue("dna_storage_recovery_failed", "Vehicle DNA last-known-good read-back failed", {cause = cause})
     end
     return false, core.errorValue("dna_storage_recovered", "Vehicle DNA write failed; last-known-good was restored", {
@@ -115,7 +128,7 @@ local function saveDNALibrary(library, lastKnownGood)
   end
   if type(lastKnownGood) == "table" and not write(DNA_BACKUP_PATH, lastKnownGood) then
     local primary = read(DNA_LIBRARY_PATH)
-    if type(primary) == "table" and util.deepEqual(primary, lastKnownGood, 1e-10) then
+    if type(primary) == "table" and util.deepEqual(primary, lastKnownGood, util.FILE_PRECISION) then
       return false, core.errorValue("dna_storage_recovered", "Vehicle DNA backup write failed; primary remained at last-known-good", {
         cause = "dna_storage_backup_write_failed", recovered = true, revision = primary.revision,
       })
@@ -124,7 +137,7 @@ local function saveDNALibrary(library, lastKnownGood)
   end
   if not write(DNA_LIBRARY_PATH, library) then return recover("dna_storage_primary_write_failed") end
   local readback = read(DNA_LIBRARY_PATH)
-  if type(readback) ~= "table" or not util.deepEqual(readback, library, 1e-10) then
+  if type(readback) ~= "table" or not util.deepEqual(readback, library, util.FILE_PRECISION) then
     return recover("dna_storage_primary_readback_failed")
   end
   return true, {path = DNA_LIBRARY_PATH, backupPath = DNA_BACKUP_PATH, verified = true}
@@ -336,6 +349,7 @@ M.saveSettings = saveSettings
 M.loadDNALibrary = loadDNALibrary
 M.loadDNALibraryBackup = loadDNALibraryBackup
 M.saveDNALibrary = saveDNALibrary
+M.preserveDNALibrary = preserveDNALibrary
 M.loadLineupLibrary = loadLineupLibrary
 M.saveLineupLibrary = saveLineupLibrary
 M.writeMigrationReport = writeMigrationReport

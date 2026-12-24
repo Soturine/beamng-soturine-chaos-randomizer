@@ -14,8 +14,7 @@ import re
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-CONTENT_ROOTS = ("lua", "ui", "settings", "locales")
-OPTIONAL_CONTENT_ROOTS = ("mod_info",)
+CONTENT_ROOTS = ("lua", "ui", "settings", "locales", "mod_info")
 PACKAGE_FILES = ("COMPATIBILITY.json", "LICENSE", "NOTICE", "VERSION")
 ARCHIVE_PREFIX = "soturine_chaos_randomizer_"
 FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
@@ -102,12 +101,10 @@ def release_identity(version: str) -> dict[str, object]:
 
 def collect_files(root: Path = REPOSITORY_ROOT) -> list[tuple[Path, str]]:
     entries: list[tuple[Path, str]] = []
-    for directory in CONTENT_ROOTS + OPTIONAL_CONTENT_ROOTS:
+    for directory in CONTENT_ROOTS:
         source = root / directory
         if not source.exists():
-            if directory in CONTENT_ROOTS:
-                raise FileNotFoundError(f"Required package directory is missing: {directory}")
-            continue
+            raise FileNotFoundError(f"Required package directory is missing: {directory}")
         for path in source.rglob("*"):
             if path.is_file():
                 entries.append((path, path.relative_to(root).as_posix()))

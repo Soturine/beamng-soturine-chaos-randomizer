@@ -9,7 +9,7 @@
     <template v-if="layout.garageSection === 'saved'">
       <GarageToolbar />
       <LoadingState v-if="garage.loaded === false && garage.loadStatus !== 'failed'" :message="t('garage.loading')" />
-      <ErrorState v-else-if="garage.loadStatus === 'failed'" :message="garage.loadStatus" />
+      <ErrorState v-else-if="garage.loadStatus === 'failed'" :message="t('garage.loadFailed')" />
       <EmptyState
         v-else-if="!entries.length"
         :message="t(Number(garage.total || 0) > 0 ? 'garage.emptyFiltered' : 'garage.emptySaved')"

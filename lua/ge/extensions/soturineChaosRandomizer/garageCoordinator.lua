@@ -51,7 +51,7 @@ function M.create(ctx)
     end
     local okRead, readback = adapter.loadDNALibrary()
     local verified, readError
-    if okRead and util.deepEqual(readback, normalized, 1e-10) then verified = normalized -- already validated
+    if okRead and util.deepEqual(readback, normalized, util.FILE_PRECISION) then verified = normalized -- already validated
     elseif okRead then verified, readError = vehicleDNAStorage.normalizeLibrary(readback, runtime.settings.dnaLibraryLimit) end
     if not verified then
       setResult(false, "dna_storage_readback_failed", "Vehicle DNA library persisted but could not be verified", {reason = readError})

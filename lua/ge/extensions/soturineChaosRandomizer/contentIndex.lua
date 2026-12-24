@@ -265,6 +265,16 @@ local function contentAllowed(kind, filter)
   return true
 end
 
+-- "Gavril D-Series": the name the game shows for a model, brand included once.
+local function vehicleName(index, modelKey)
+  local model = index and index.modelsByKey and index.modelsByKey[modelKey]
+  local name = model and tostring(model.name or "") or ""
+  if name == "" then return nil end
+  local brand = tostring(model.brand or "")
+  if brand == "" or name:lower():sub(1, #brand) == brand:lower() then return name end
+  return brand .. " " .. name
+end
+
 local function identifier(kind, context)
   context = type(context) == "table" and context or {key = context}
   if kind == "model" then return "model:" .. tostring(context.modelKey or context.key or "") end
@@ -545,6 +555,7 @@ M.eligibleConfigs = eligibleConfigs
 M.recordFailure = recordFailure
 M.clearFailures = clearFailures
 M.identifier = identifier
+M.vehicleName = vehicleName
 M.isBlacklisted = isBlacklisted
 M.blacklistCounts = blacklistCounts
 M.normalizeModel = normalizeModel

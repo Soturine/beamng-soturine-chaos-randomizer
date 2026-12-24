@@ -1,18 +1,23 @@
 # Current validation
 
-Current release: **0.8.0 experimental prerelease**, targeting BeamNG.drive 0.41
+Current release: **0.8.1 experimental prerelease**, targeting BeamNG.drive 0.41
 (minimum 0.39). Automated validation runs through `npm run verify` (static, UI,
 Lua and Python contracts, then the deterministic package).
 
-Owner live status for v0.8.0: **Pending owner validation; not executed**. Use
+Owner live status for v0.8.1: **Pending owner validation; not executed**. Use
 the exact downloaded release asset and record results in
-[v0.8.0 live results](../testing/v0.8.0/LIVE_RESULTS.md).
+[v0.8.1 live results](../testing/v0.8.1/LIVE_RESULTS.md).
 
-New in this version: the project ran the package in the installed 0.41.0.0 game
+The v0.8.0 owner session (BeamNG 0.41.0.0, Direct3D 11): 2 executed / 1 passed /
+1 failed / 16 pending. Race generation passed and Position All failed. See
+[v0.8.0 live results](../testing/v0.8.0/LIVE_RESULTS.md) and the
+[v0.8.1 root cause report](../testing/v0.8.1/ROOT_CAUSE_REPORT.md).
+
+Since v0.8.0 the project runs the package in the installed 0.41.0.0 game
 without a window and with an isolated profile. That shows the effect of commands
 on vehicles, Vehicle DNA, Race and AI. It does not show the HUD App, input,
 renderers or performance, and does not count as an owner session. Runs and
-causes are in the [v0.8.0 audit report](../testing/v0.8.0/AUDIT_REPORT.md).
+causes of v0.8.0 are in the [v0.8.0 audit report](../testing/v0.8.0/AUDIT_REPORT.md).
 
 v0.7.12 was never run live by the owner (0 executed / 18 pending); its open
 cases are folded into the v0.8.0 list.

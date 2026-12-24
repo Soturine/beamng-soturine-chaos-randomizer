@@ -26,6 +26,7 @@
       <strong v-else>{{ t('race.summary.positioned', { count: summary.positioned || 0, total: readyToPlace }) }}</strong>
       <span v-if="previewLabel">{{ previewLabel }}</span>
       <span v-if="lastResult && !placementActive && lastResult.failed > 0" class="is-warning">{{ t('race.summary.placementFailed', { count: lastResult.failed }) }}</span>
+      <template v-if="!placementActive"><span v-for="reason in failureReasons" :key="reason">{{ reason }}</span></template>
       <button v-if="readyToPlace === 0 && !placementActive" type="button" @click="layout.raceStep = 'setup'">{{ t('race.fixGeneration') }}</button>
     </div>
 
@@ -61,7 +62,7 @@ import { useStores } from "../../stores/index.js"
 import NumericInput from "../common/NumericInput.vue"
 import ScrSelect from "../common/ScrSelect.vue"
 import ManagedVehicleControls from "./ManagedVehicleControls.vue"
-import { FORMATION_ORIGIN_CODES, formationRuntimeName, PLACEMENT_HEADING_MODE_CODES, previewFailed, previewStatusKey, RACE_FORMATION_CODES, SPACING_MODE_CODES } from "../../services/raceProtocol.js"
+import { FORMATION_ORIGIN_CODES, failureLabels, formationRuntimeName, PLACEMENT_HEADING_MODE_CODES, previewFailed, previewStatusKey, RACE_FORMATION_CODES, SPACING_MODE_CODES } from "../../services/raceProtocol.js"
 import { normalizePreviewSlots } from "../../services/stateNormalizer.js"
 
 const stores = useStores()
@@ -69,11 +70,12 @@ const core = stores.core.state
 const layout = stores.uiLayout.state
 const options = stores.race.state.placementOptions
 const raceOptions = stores.race.state.options
-const { t } = stores.i18n
+const { t, resultLabel } = stores.i18n
 const director = computed(() => stores.race.state.spawnDirector || {})
 const summary = computed(() => stores.race.state.lineup?.current?.summary || {})
 const run = computed(() => director.value.run || {})
 const lastResult = computed(() => director.value.lastResult)
+const failureReasons = computed(() => failureLabels(lastResult.value?.failures, resultLabel))
 const placementActive = computed(() => run.value.active === true)
 const readyToPlace = computed(() => Number(director.value.placement?.count || 0))
 const preview = computed(() => stores.race.state.racePreview || null)

@@ -1,6 +1,7 @@
 # v0.8.0 live results
 
-Authoritative status: **Pending owner validation; not executed**.
+Authoritative status: **owner session of 2026-12-24, 1 passed and 1 failed; the
+other cases are Pending owner validation**.
 
 | Field | Value |
 | --- | --- |
@@ -11,10 +12,10 @@ Authoritative status: **Pending owner validation; not executed**.
 
 | Result | Count |
 | --- | ---: |
-| Executed | 0 |
-| Passed | 0 |
-| Failed | 0 |
-| Pending | 18 |
+| Executed | 2 |
+| Passed | 1 |
+| Failed | 1 |
+| Pending | 16 |
 | Blocked | 0 |
 
 ## Owner checklist
@@ -26,9 +27,9 @@ screenshot.
 | # | Level | Case | Expected | Status |
 | ---: | --- | --- | --- | --- |
 | 1 | P0 | Boot 0.41, add the app from UI Apps | The app appears, the four tabs work, the console shows no Lua error | Pending owner validation |
-| 2 | P0 | Sit in a car. Events → 3 opponents → Generate | 3 cars appear; you stay in your car and the camera does not jump | Pending owner validation |
+| 2 | P0 | Sit in a car. Events → 3 opponents → Generate | 3 cars appear; you stay in your car and the camera does not jump | **Passed** |
 | 3 | P0 | Formation → Show preview, drive and turn; Hide | Markers follow and turn with the car, then vanish; the app stays clickable | Pending owner validation |
-| 4 | P0 | Position All, one click | The 3 cars line up in one go | Pending owner validation |
+| 4 | P0 | Position All, one click | The 3 cars line up in one go | **Failed**: 2 of 3 |
 | 5 | P0 | Full Random, then Garage → Save | The car saved is the one you are in | Pending owner validation |
 | 6 | P0 | Scramble, then restore the saved car with Exact | The saved car comes back | Pending owner validation |
 | 7 | P1 | Follow me, then Stop | Opponents follow you, then stop | Pending owner validation |
@@ -43,6 +44,22 @@ screenshot.
 | 16 | P2 | Hide the game interface and show it again; Ctrl+L | The app comes back and no old operation is stuck | Pending owner validation |
 | 17 | P2 | Split-screen: player 2 sits in an opponent; Remove it | Refused; player 2 keeps the car | Pending owner validation |
 | 18 | P2 | D3D12 or Vulkan: repeat case 3 | Markers are visible | Pending owner validation |
+
+## Owner session, 2026-12-24
+
+Published ZIP, BeamNG 0.41.0.0 (build 332972), Direct3D 11, map gridmap_v2, screenshots
+and `beamng.log`. The player drove a crew pickup changed by Full Random.
+
+- **Case 2 passed:** 3 of 3 opponents generated around the player's pickup.
+- **Case 4 failed:** Position All, single file behind, placed 2 of 3. The race
+  truck ended beside the pickup, and the AI then refused to start it.
+- **Seen, not complete:** the app opened in Portuguese on the Chaos and Events
+  tabs (case 1); the Preview markers were drawn (case 3, following and hiding not
+  shown); two opponents started a convoy (case 7).
+- **Also found:** a multiplayer warning in single player, a verification warning
+  after normal results, and a progress bar at 100% with one car of three ready.
+
+Causes and fixes: [v0.8.1 root cause report](../v0.8.1/ROOT_CAUSE_REPORT.md).
 
 ## Headless runs of the real game
 

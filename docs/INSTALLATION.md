@@ -1,7 +1,8 @@
 # Installation
 
-For v0.7.9 install only `soturine_chaos_randomizer_0.7.9.zip` from the GitHub
-prerelease assets, not a GitHub source archive. Verify it with the adjacent
+Install only `soturine_chaos_randomizer_<version>.zip` from the
+[releases page](https://github.com/Soturine/beamng-soturine-chaos-randomizer/releases),
+not a GitHub source archive. Verify it with the adjacent
 `.zip.sha256`, remove or disable older Randomizer copies, and keep the ZIP
 intact in the active BeamNG user folder's `mods` directory.
 
@@ -16,7 +17,7 @@ intact in the active BeamNG user folder's `mods` directory.
 6. Confirm the header version matches `VERSION` inside the downloaded ZIP.
 
 The archive root must contain `lua/`, `ui/`, `settings/`, `locales/`,
-`COMPATIBILITY.json`, `LICENSE`, `NOTICE`, and `VERSION`. A wrapper directory,
+`mod_info/`, `COMPATIBILITY.json`, `LICENSE`, `NOTICE`, and `VERSION`. A wrapper directory,
 `node_modules`, tests, docs, source maps, or nested ZIP indicates the wrong
 artifact.
 

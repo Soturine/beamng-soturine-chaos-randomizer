@@ -150,7 +150,7 @@ local function humanAboardReason(vehicleId)
   return nil
 end
 
-local function placeVehicle(vehicleId, placement)
+local function placeVehicle(vehicleId, placement, reset)
   if type(getObjectByID) ~= "function" or type(spawn) ~= "table"
     or type(spawn.safeTeleport) ~= "function" or type(placement) ~= "table"
     or type(placement.position) ~= "table"
@@ -169,10 +169,14 @@ local function placeVehicle(vehicleId, placement)
   end
   local worked = pcall(
     spawn.safeTeleport, vehicle, vector(placement.position), rotation,
-    nil, nil, nil, true, false
+    nil, nil, nil, true, reset == true
   )
   return worked, worked and "vehicle_placement_requested" or "vehicle_placement_failed"
 end
+
+-- For a car that was already in use. The reset repairs it, and it is also what makes
+-- BeamNG remember the new place when the next car is placed in the same frame.
+local function placeAgain(vehicleId, placement) return placeVehicle(vehicleId, placement, true) end
 
 local function objectPosition(vehicleId)
   if type(getObjectByID) ~= "function" then return false, "vehicle_lookup_unavailable" end
@@ -184,10 +188,37 @@ local function objectPosition(vehicleId)
   return true, position
 end
 
+-- Center of the car's box on the ground plane. BeamNG places a car by its
+-- center, while getPosition is the reference node, which can be metres away in
+-- a long vehicle. The height stays the reference node's.
+local function objectCenter(vehicleId)
+  local ok, position = objectPosition(vehicleId)
+  if not ok then return false, position end
+  local object = getObjectByID(vehicleId)
+  local worked, x, y = pcall(function() return object:getSpawnWorldOOBBCenterXYZ() end)
+  if worked and util.isFinite(x) and util.isFinite(y) then position.x, position.y = x, y end
+  return true, position
+end
+
+-- The frame formations are planned from: heading of the car, origin at its center.
+local function objectCenterFrame(vehicleId)
+  local ok, frame = objectFrame(vehicleId)
+  if not ok then return false, frame end
+  local centered, center = objectCenter(vehicleId)
+  if centered then frame.position = center end
+  return true, frame
+end
+
 local function objectExists(vehicleId)
   if type(getObjectByID) ~= "function" or type(vehicleId) ~= "number" then return false end
   local ok, object = pcall(getObjectByID, vehicleId)
   return ok and object ~= nil
+end
+
+local function objectModelKey(vehicleId)
+  if not objectExists(vehicleId) then return nil end
+  local ok, value = pcall(function() return getObjectByID(vehicleId):getJBeamFilename() end)
+  return ok and type(value) == "string" and value ~= "" and value or nil
 end
 
 local function vehicleDimensions(vehicleId, targetGeneration)
@@ -221,10 +252,13 @@ local function occupiedVehiclePositions()
   local result, generation = vehicleBufferPool.acquire(buffers, "occupiedPositionsBuffer")
   if not result then return false, generation end
   local ok, strategy = vehicleIterator.each(function(vehicle)
+    local id = vehicleIterator.objectId(vehicle)
     local worked, position = pcall(function() return vehicle:getPosition() end)
     position = worked and xyz(position) or nil
     if position then
-      local id = vehicleIterator.objectId(vehicle)
+      local centered, center = false, nil
+      if id then centered, center = objectCenter(id) end
+      if centered then position = center end
       local dimensions = id and vehicleDimensions(id) or nil
       local radius = dimensions and math.sqrt(dimensions.width * dimensions.width
         + dimensions.length * dimensions.length) * 0.5 or 3
@@ -324,9 +358,13 @@ M.roadForward = roadForward
 M.raycastGround = raycastGround
 M.spawnVehicle = spawnVehicle
 M.placeVehicle = placeVehicle
+M.placeAgain = placeAgain
 M.objectPosition = objectPosition
+M.objectCenter = objectCenter
+M.objectCenterFrame = objectCenterFrame
 M.objectExists = objectExists
 M.vehicleDimensions = vehicleDimensions
+M.objectModelKey = objectModelKey
 M.invalidateDimensions = invalidateDimensions
 M.vehicleIds = vehicleIds
 M.objectSpeed = objectSpeed

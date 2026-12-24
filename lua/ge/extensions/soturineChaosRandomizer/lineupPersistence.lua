@@ -23,7 +23,11 @@ end
 local function load(value, limit)
   if type(value) ~= "table" or value.kind ~= "soturineChaosLineupLibrary" or type(value.entries) ~= "table" then return create(limit), "empty" end
   local library = create(limit or value.limit)
-  for _, lineup in ipairs(value.entries) do if schema.validate(lineup, {allowOne = true}) then library.entries[#library.entries + 1] = util.deepCopy(lineup) end end
+  for _, stored in ipairs(value.entries) do
+    local lineup = stored
+    if not schema.validate(lineup, {allowOne = true}) then lineup = schema.refreshFingerprints(lineup) end
+    if schema.validate(lineup, {allowOne = true}) then library.entries[#library.entries + 1] = util.deepCopy(lineup) end
+  end
   library.revision = math.max(0, math.floor(tonumber(value.revision) or 0))
   return library, "loaded"
 end

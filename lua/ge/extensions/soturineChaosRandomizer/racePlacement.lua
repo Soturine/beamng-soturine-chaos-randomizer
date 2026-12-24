@@ -1,13 +1,13 @@
 -- Fast one-click reposition of existing Race vehicles.
 --
--- plan -> authorize -> teleport every slot -> parallel readback -> one bounded
+-- plan -> authorize -> teleport every slot, twice -> parallel readback -> one bounded
 -- retry of only the failed slots -> complete. Reposition never inherits the
 -- conservative spawn pipeline. Engine side effects arrive through deps:
 --   deps.registry        managed registry state
 --   deps.authorize(c)    -> entry | nil, reason, placementState
 --   deps.place(id, p)    -> ok, reason   (spawn.safeTeleport underneath)
 --   deps.exists(id)      -> boolean
---   deps.position(id)    -> ok, {x,y,z} | reason
+--   deps.position(id)    -> ok, center {x,y,z} | reason
 --   deps.aiUsable(c)     -> boolean
 --   deps.now, deps.timeout
 local util = require("ge/extensions/soturineChaosRandomizer/util")
@@ -61,12 +61,17 @@ local function dispatch(run, deps)
           competitor = competitor, placement = util.deepCopy(placement),
           deadline = deps.now + deps.timeout, settledScans = 0, attempts = 1,
         }
-        competitor.raceStatus, competitor.placementState = "Loading", "placing"
+        competitor.placementState = "placing"
       else
         release(deps, entry.handle)
         fail(run, competitor, placementReason)
       end
     end
+  end
+  -- In the first pass a slot may still be under a car that had not moved yet, and the
+  -- game then puts the newcomer beside it. Now every old place is empty.
+  if #run.pendingBatch > 1 then
+    for _, pending in ipairs(run.pendingBatch) do deps.place(pending.vehicleId, pending.placement) end
   end
   run.batchDispatched = true
 end

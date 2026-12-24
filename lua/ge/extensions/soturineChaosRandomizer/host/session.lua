@@ -97,7 +97,9 @@ local function detectKnownConflicts()
       if normalized:find("randomizer", 1, true) and not normalized:find("soturinechaosrandomizer", 1, true) then
         add("other_vehicle_randomizer", "Another vehicle randomizer", "loaded_extension:" .. tostring(name))
       end
-      if normalized:find("multiplayer", 1, true) or normalized:find("beammp", 1, true) or normalized:find("kissmp", 1, true) then
+      -- The game ships its own modules with this word, in single player too.
+      local stock = normalized:find("^core_") or normalized:find("^gameplay_") or normalized:find("^ui_")
+      if not stock and normalized:find("multiplayer", 1, true) or normalized:find("beammp", 1, true) or normalized:find("kissmp", 1, true) then
         add("multiplayer_vehicle_sync", "Multiplayer vehicle synchronization", "loaded_extension:" .. tostring(name))
       end
     end

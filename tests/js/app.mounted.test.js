@@ -477,6 +477,21 @@ describe("mounted Runtime UI", () => {
     expect(wrapper.findAll("button").find(button => button.text() === "Generate cars").attributes("disabled")).toBeUndefined()
     wrapper.unmount()
   })
+  it("shows the car's name, and a numbered placeholder while there is no car", async () => {
+    const { wrapper, stores } = mountShell()
+    stores.uiLayout.setTab("race")
+    stores.uiLayout.state.raceStep = "setup"
+    stores.race.state.lineup.current = { id: "l", generationState: "lineup_processing", summary: {}, competitors: [
+      { index: 1, id: "a", name: "Gavril D-Series", status: "ready" },
+      { index: 2, id: "b", name: "Competitor 2", status: "planned" },
+    ] }
+    await settle()
+    const [first, second] = wrapper.findAll(".scr-competitor header input")
+    expect(first.element.value).toBe("Gavril D-Series")
+    expect(second.element.value).toBe("")
+    expect(second.attributes("placeholder")).toBe("Car 2")
+    wrapper.unmount()
+  })
   it("keeps preview and placement independent and refreshes an active preview on changes", async () => {
     const { wrapper, stores, command } = mountShell()
     stores.uiLayout.setTab("race")
@@ -682,6 +697,25 @@ describe("mounted Runtime UI", () => {
     expect(wrapper.find(".scr-panel").text()).toContain("A player is in this vehicle")
     wrapper.unmount()
   })
+  it("says why a car was not positioned or did not start, without pointing at a missing Details", async () => {
+    const { wrapper, stores } = mountShell()
+    stores.uiLayout.setTab("race")
+    stores.uiLayout.state.raceStep = "formation"
+    stores.applyDiff("race", { spawnDirector: { placement: { count: 3 }, lastResult: {
+      success: false, positioned: 2, failed: 1, failures: [{ index: 1, reason: "placement_readback_timeout" }] } } })
+    await settle()
+    expect(wrapper.find(".scr-panel").text()).toContain("The car did not reach its slot.")
+    stores.uiLayout.state.raceStep = "start"
+    stores.core.state.lastResult = { success: true, code: "ai_director_scheduled_partial", details: {
+      requested: 3, started: 2, failed: 1, failures: [{ handle: "a", reason: "race_ai_placement_not_ready" }] } }
+    await settle()
+    const text = wrapper.find(".scr-panel").text()
+    expect(text).toContain("The car is not positioned yet. Use Place all.")
+    expect(text).not.toContain("Open Details")
+    expect(text).toContain("1 warning(s)")
+    wrapper.unmount()
+  })
+
   it("follows opponents from the start line to their finishing order", async () => {
     const { wrapper, stores } = mountShell()
     stores.uiLayout.setTab("race")

@@ -171,6 +171,9 @@ function M.create(ctx)
 
   function C.validateFinalVehicle(active, continuation)
     services.operation.setProgress("Validating final vehicle", 0.96)
+    -- The evidence below counts only while the operation and the lifecycle agree on
+    -- the phase. Otherwise a vehicle without an engine could never be judged.
+    services.operation.setLifecyclePhase(active, "final_validation", false, continuation)
     local scanStarted = adapter.clock()
     local okSnapshot, snapshot = adapter.getCurrentSlotSnapshot(
       active.vehicleId, active.backgroundTarget == true

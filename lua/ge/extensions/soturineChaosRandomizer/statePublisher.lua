@@ -99,6 +99,9 @@ function M.create(ctx)
     local query = util.deepCopy(runtime.dna.query)
     query.offset, query.limit = runtime.dna.page * runtime.dna.pageSize, runtime.dna.pageSize
     local garageEntries, garageTotal = vehicleDNAStorage.query(runtime.dna.library, query)
+    for _, entry in ipairs(garageEntries) do
+      entry.modelLabel = contentIndex.vehicleName(runtime.index, entry.modelKey)
+    end
     runtime.performance.garageLoadMs = math.max(0, (adapter.clock() - garageStarted) * 1000)
     performanceMetrics.record(runtime.performanceTelemetry, "garageLoad", runtime.performance.garageLoadMs)
     runtime.performance.storageBytes = storageMetrics.canonicalBytes or 0

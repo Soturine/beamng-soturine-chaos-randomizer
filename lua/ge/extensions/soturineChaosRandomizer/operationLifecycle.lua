@@ -114,15 +114,15 @@ function M.create(ctx)
     return result
   end
 
+  local function overallProgress(active, phaseProgress)
+    return raceManager.overallProgress(runtime.lineup.current, active and active.lineupIndex, phaseProgress)
+  end
+
   function C.setProgress(_, value)
     local active = runtime.active
     local phase = active and (active.lifecyclePhase or active.phase) or runtime.state.phase or "idle"
     local phaseProgress = util.clamp(value or 0, 0, 1)
-    local overall = phaseProgress
-    if active and active.lineupIndex and runtime.lineup.current then
-      local total = math.max(1, #(runtime.lineup.current.competitors or {}))
-      overall = util.clamp(((active.lineupIndex - 1) + phaseProgress) / total, 0, 1)
-    end
+    local overall = overallProgress(active, phaseProgress)
     local sameOperation = runtime.progress.operationId == runtime.state.operationId
     local sameRace = active and active.lineupIndex and runtime.progress.raceId == runtime.lineup.current.id
     if sameOperation or sameRace then overall = math.max(runtime.progress.overallProgress or 0, overall) end
@@ -534,13 +534,14 @@ function M.create(ctx)
       }
     end
     C.setResult(success, code, message, details)
+    local finalProgress = success and overallProgress(active, 1) or runtime.progress.overallProgress or 0
     runtime.progress = {
       operationId = active and active.operationId or runtime.state.operationId,
       raceId = active and active.lineupIndex and runtime.lineup.current and runtime.lineup.current.id or nil,
       phase = success and "complete" or terminalState == "cancelled" and "cancelled" or "failed",
       phaseProgress = 1,
-      overallProgress = success and 1 or (runtime.progress.overallProgress or 0),
-      value = success and 1 or (runtime.progress.overallProgress or 0),
+      overallProgress = finalProgress,
+      value = finalProgress,
       slotId = active and active.expectedSlot or nil,
     }
     diagnosticsModule.write(runtime.diagnostics, success and "I" or "E", "operation_finished", {
@@ -626,6 +627,10 @@ function M.create(ctx)
         competitor.validationState = "independent_target_missing"
         competitor.warning = "Generation did not retain an independent competitor vehicle"
         accepted = false
+      end
+      if accepted then
+        raceManager.nameAfterVehicle(lineup, competitor.index,
+          contentIndex.vehicleName(runtime.index, competitor.modelKey))
       end
       if accepted and type(active.vehicleId) == "number"
         and active.vehicleId ~= active.lineupPlayerVehicleId

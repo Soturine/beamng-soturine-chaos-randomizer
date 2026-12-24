@@ -243,12 +243,47 @@ tests.v078_bounded_spawn_solver_recovers_and_reports_evidence = function()
   equal(distantReport.totalAttempts, 4)
 end
 
+-- Live run on small_island: a bus slot was fine in the middle and 8 m higher at
+-- one end, so the game pushed the bus 5 m out of its place.
+tests.v081_the_whole_footprint_needs_even_ground = function()
+  local frame = {
+    position = {x = 0, y = 0, z = 5}, forward = {x = 0, y = 1, z = 0},
+    right = {x = 1, y = 0, z = 0},
+  }
+  local function world(height, normal)
+    return function(position)
+      return true, {point = {x = position.x, y = position.y, z = height(position.x, position.y)},
+        normal = normal or {x = 0, y = 0, z = 1}}
+    end
+  end
+  local bus = {mode = "Right", count = 1, spacing = 6, vehicleDimensions = {{width = 2.5, length = 12.6}}}
+  -- A rock under one end of the ideal slot.
+  local rock = world(function(x, y) return x > 4 and x < 8 and y > 4 and y < 8 and 4 or 0 end)
+  local moved = assert(spawnDirector.plan(frame, bus, rock, {}))
+  equal(moved.planning.rejectionSummary.uneven_ground, 1)
+  equal(moved.placements[1].attempt, 2)
+  -- The same rock is outside the box of a short car, which keeps the ideal slot.
+  local short = assert(spawnDirector.plan(frame, {mode = "Right", count = 1, spacing = 6,
+    vehicleDimensions = {{width = 2, length = 4}}}, rock, {}))
+  equal(short.placements[1].attempt, 1)
+  -- An even hill and a kerb are not obstacles.
+  local tilt = math.rad(15)
+  local hill = world(function(_, y) return y * math.tan(tilt) end, {x = 0, y = -math.sin(tilt), z = math.cos(tilt)})
+  equal(assert(spawnDirector.plan(frame, bus, hill, {})).placements[1].attempt, 1)
+  local kerb = world(function(x) return x > 6 and 0.2 or 0 end)
+  equal(assert(spawnDirector.plan(frame, bus, kerb, {})).placements[1].attempt, 1)
+  -- With no even place anywhere the ideal slot is still used: never worse than before.
+  local rubble = world(function(_, y) return y % 5 end)
+  local kept = assert(spawnDirector.plan(frame, bus, rubble, {}))
+  equal(kept.placements[1].position.x, 6); equal(kept.placements[1].position.y, 0)
+end
+
 tests.v079_final_formation_origin_heading_clearance_and_rigid_fallback_are_independent = function()
   local adapterFixture = {
     cameraFrame = function() return true, {
       position = {x = 100, y = 100, z = 5}, forward = {x = 0, y = 1, z = 0},
     } end,
-    objectFrame = function(vehicleId) return true, {
+    objectCenterFrame = function(vehicleId) return true, {
       position = {x = 10, y = 20, z = 5}, forward = {x = 1, y = 0, z = 0}, vehicleId = vehicleId,
     } end,
   }
@@ -438,8 +473,8 @@ tests.v0711_preview_follows_live_anchor_without_planning_or_publishing_per_frame
   end
   local stubs = {
     cameraFrame = function() return true, {position = {x = 100, y = 100, z = 30}, forward = {x = 0, y = 1, z = 0}, right = {x = 1, y = 0, z = 0}} end,
-    objectFrame = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, frameCopy(playerFrame) end,
-    objectPosition = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, util.deepCopy(playerFrame.position) end,
+    objectCenterFrame = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, frameCopy(playerFrame) end,
+    objectCenter = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, util.deepCopy(playerFrame.position) end,
     raycastGround = function(position)
       counts.raycast = counts.raycast + 1
       return true, {point = {x = position.x, y = position.y, z = 0}, normal = {x = 0, y = 0, z = 1}}
@@ -674,6 +709,141 @@ tests.v0710_race_readiness_is_canonical_and_ordered = function()
   equal(summary.drivable, 2)
 end
 
+-- Owner finding in 0.8.0: the bar showed 100% as soon as the first of three cars was ready.
+tests.v081_race_progress_is_a_share_of_all_the_cars = function()
+  local lineup = {competitors = {{}, {}, {}}}
+  near(raceManager.overallProgress(lineup, 1, 1), 1 / 3, 1e-9)
+  near(raceManager.overallProgress(lineup, 2, 0.5), 0.5, 1e-9)
+  equal(raceManager.overallProgress(lineup, 3, 1), 1)
+  equal(raceManager.overallProgress(nil, nil, 0.4), 0.4)
+  equal(raceManager.overallProgress(lineup, nil, 1), 1)
+end
+
+-- Owner request after 0.8.0: the lineup shows the car, not "Competitor 2".
+tests.v081_cars_are_named_after_the_vehicle_until_the_player_renames_them = function()
+  local contentIndex = require("ge/extensions/soturineChaosRandomizer/contentIndex")
+  local index = {modelsByKey = {
+    pickup = {name = "D-Series", brand = "Gavril"}, vivace = {name = "Cherrier Vivace", brand = "Cherrier"},
+    box = {name = "Box", brand = ""},
+  }}
+  equal(contentIndex.vehicleName(index, "pickup"), "Gavril D-Series")
+  equal(contentIndex.vehicleName(index, "vivace"), "Cherrier Vivace")
+  equal(contentIndex.vehicleName(index, "box"), "Box")
+  equal(contentIndex.vehicleName(index, "gone"), nil)
+  equal(contentIndex.vehicleName({}, "pickup"), nil)
+
+  local lineup = assert(raceManager.create({count = 4, episodeSeed = "names"}))
+  equal(raceManager.nameAfterVehicle(lineup, 1, "Gavril D-Series"), true)
+  equal(raceManager.nameAfterVehicle(lineup, 2, "Gavril D-Series"), true)
+  lineup.competitors[3].name = "Rival"
+  equal(raceManager.nameAfterVehicle(lineup, 3, "Cherrier Vivace"), false)
+  equal(raceManager.nameAfterVehicle(lineup, 4, nil), false)
+  equal(lineup.competitors[1].name, "Gavril D-Series")
+  equal(lineup.competitors[2].name, "Gavril D-Series (2)")
+  equal(lineup.competitors[3].name, "Rival")
+  equal(raceManager.nameAfterVehicle(lineup, 4, string.rep("x", 200)), true)
+  truthy(lineupSchema.validate(lineup))
+
+  -- World labels: the car's name, or only the number while there is no car yet.
+  local plan = {options = {}, placements = {{position = {x = 0, y = 0, z = 0}}, {position = {x = 5, y = 0, z = 0}}}}
+  local fresh = assert(raceManager.create({count = 2, episodeSeed = "labels"}))
+  raceManager.nameAfterVehicle(fresh, 1, "Gavril D-Series")
+  local preview = racePreview.build("final_grid", plan, fresh,
+    {position = {x = 0, y = 9, z = 0}, name = "Ibishu Covet"}, true)
+  equal(preview.slots[1].label, "P - Ibishu Covet")
+  equal(preview.slots[2].label, "1 - Gavril D-Series")
+  equal(preview.slots[3].label, "2")
+  raceManager.nameAfterVehicle(fresh, 2, "Hirochi Sunburst")
+  racePreview.update(preview, fresh)
+  equal(preview.slots[3].label, "2 - Hirochi Sunburst")
+end
+
+-- spawn.safeTeleport (0.41) looks for a free place among the other cars. It knows where
+-- a car went in this same frame only if that car was teleported with a reset; without
+-- one it sees the old place. Seen live: 138,577 of damage before the start.
+tests.v081_cars_placed_again_nearby_never_land_on_each_other = function()
+  local spawnAdapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
+  local racePlacement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
+  local registry = managedVehicleRegistry.create(8)
+  local real, known = {[201] = 0, [202] = 4, [203] = 8}, {[201] = 0, [202] = 4, [203] = 8}
+  local previousSpawn = rawget(_G, "spawn")
+  _G.spawn = {safeTeleport = function(vehicle, position, _, _, _, _, _, reset)
+    local x, free = position.x or position[1], false
+    while not free do
+      free = true
+      for id, other in pairs(known) do
+        if id ~= vehicle.id and math.abs(other - x) < 3 then x, free = other + 3, false end
+      end
+    end
+    real[vehicle.id] = x
+    if reset then known[vehicle.id] = x end
+  end}
+  local run = {competitors = {}, placements = {}, requested = 3}
+  for index = 1, 3 do
+    local entry = assert(managedVehicleRegistry.register(registry, 200 + index, {
+      competitorId = "c" .. index, targetConfirmed = true, validated = true}))
+    managedVehicleRegistry.markReady(registry, entry.handle, entry.targetGeneration,
+      {busy = false, targetConfirmed = true, validated = true})
+    run.competitors[index] = {index = index, id = "c" .. index, managedHandle = entry.handle, currentVehicleId = 200 + index}
+    -- Two metres ahead of where the row is now: each slot is under another car.
+    run.placements[index] = {position = {x = index * 4 - 2, y = 0, z = 0}, forward = {x = 0, y = 1, z = 0}}
+  end
+  local ok, failure = pcall(S.withWorld040, {players = {0}, drivers = {[0] = 10},
+    getObjectByID = function(id) return real[id] and {id = id} or nil end}, function()
+    racePlacement.dispatch(run, {registry = registry, now = 0, timeout = 5,
+      authorize = function(competitor) return registry.entries[competitor.managedHandle] end,
+      place = spawnAdapter.placeAgain})
+  end)
+  _G.spawn = previousSpawn
+  truthy(ok, failure)
+  equal(#run.pendingBatch, 3); equal(run.failed, 0)
+  for index = 1, 3 do near(real[200 + index], index * 4 - 2, 1e-9) end
+end
+
+-- Owner finding in 0.8.0: BeamNG centers the car on the slot. Measured in 0.41,
+-- the reference node is 1.8 m from the center in a crew pickup, 4.8 m in a bus.
+tests.v081_long_vehicles_are_planned_and_checked_by_their_center = function()
+  local spawnAdapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
+  local racePlacement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
+  local center, headed = {x = 0, y = 0}, {x = 0, y = 1, z = 0}
+  local offset = 4.8
+  local previous = rawget(_G, "getObjectByID")
+  _G.getObjectByID = function(id)
+    if id ~= 301 then return nil end
+    return {
+      getPosition = function() return {x = center.x, y = center.y + offset, z = 0.4} end,
+      getDirectionVector = function() return headed end,
+      getSpawnWorldOOBBCenterXYZ = function() return center.x, center.y, 1.1 end,
+    }
+  end
+  local ok, failure = pcall(function()
+    local registry = managedVehicleRegistry.create(4)
+    local entry = assert(managedVehicleRegistry.register(registry, 301, {
+      competitorId = "c1", targetConfirmed = true, validated = true}))
+    managedVehicleRegistry.markReady(registry, entry.handle, entry.targetGeneration,
+      {busy = false, targetConfirmed = true, validated = true})
+    local competitor = {index = 1, id = "c1", managedHandle = entry.handle, currentVehicleId = 301,
+      drivable = true, raceStatus = "Ready"}
+    local deps = {registry = registry, now = 0, timeout = 5,
+      authorize = function() return entry end,
+      place = function(_, placement) center = {x = placement.position.x, y = placement.position.y}; return true end,
+      exists = function() return true end, position = spawnAdapter.objectCenter,
+      aiUsable = function() return true end}
+    local run = {competitors = {competitor}, requested = 1,
+      placements = {{position = {x = 30, y = 40, z = 0.2}, forward = headed}}}
+    racePlacement.dispatch(run, deps)
+    equal(competitor.raceStatus, "Ready", "moving a car must keep a status the saved Race accepts")
+    for scan = 1, 2 do deps.now = scan * 0.1; racePlacement.poll(run, deps) end
+    equal(run.failed, 0); equal(competitor.placementState, "placed")
+
+    local frame = assert(raceFormationFrame.resolve(spawnAdapter, {formationOrigin = "player"},
+      {playerParticipates = true, playerVehicleId = 301}))
+    near(frame.position.x, 30, 1e-9); near(frame.position.y, 40, 1e-9); near(frame.position.z, 0.4, 1e-9)
+  end)
+  _G.getObjectByID = previous
+  if not ok then error(failure, 0) end
+end
+
 tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry = function()
   local racePlacement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
   local registry = managedVehicleRegistry.create(8)
@@ -690,7 +860,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
     placements[index] = {position = {x = index * 10, y = 0, z = 0}, forward = {x = 0, y = 1, z = 0}}
   end
   local world, placeCalls, jitter = {}, {}, 0
-  local stuck = {[202] = 1} -- slot 2 ignores its first teleport
+  local stuck = {[202] = 2} -- slot 2 ignores its first two teleports
   local deps = {
     registry = registry, now = 0, timeout = 5,
     authorize = function(competitor) return registry.entries[competitor.managedHandle] end,
@@ -710,7 +880,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
   }
   local run = {competitors = competitors, placements = placements, requested = 3}
   racePlacement.dispatch(run, deps)
-  equal(#placeCalls, 3, "one click teleports every slot in the same step")
+  equal(#placeCalls, 6, "one click teleports every slot in the same step, then again once all have left")
   equal(#run.pendingBatch, 3)
   for scan = 1, 3 do
     jitter = scan * 0.01; deps.now = scan * 0.1
@@ -721,7 +891,7 @@ tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry 
   equal(competitors[2].placementState, "placing")
   deps.now = 6
   racePlacement.poll(run, deps)
-  equal(#placeCalls, 4); equal(placeCalls[4], 202, "only the failed slot is retried")
+  equal(#placeCalls, 7); equal(placeCalls[7], 202, "only the failed slot is retried")
   for scan = 1, 2 do deps.now = 6 + scan * 0.1; racePlacement.poll(run, deps) end
   truthy(racePlacement.finished(run))
   equal(run.failed, 0); equal(#run.spawned, 3)

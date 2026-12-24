@@ -315,6 +315,23 @@ tests.v066_known_conflicts_are_warning_only_and_never_disabled = function()
   end
 end
 
+-- Owner finding in 0.8.0: single player was told that multiplayer sync was active.
+tests.v081_the_games_own_multiplayer_modules_are_not_a_conflict = function()
+  local previousExtensions, previousFS = rawget(_G, "extensions"), rawget(_G, "FS")
+  _G.FS = nil
+  _G.extensions = {core_settings_multiplayer = {}, gameplay_crawl_freeroamMultiplayer = {},
+    gameplay_drift_multiplayer = {}, ui_router_routes_multiplayer = {}}
+  local stock = adapter.detectKnownConflicts()
+  local found = {}
+  for _, name in ipairs({"MPCoreNetwork_beammp", "kissmp_main", "multiplayer_multiplayer"}) do
+    _G.extensions = {[name] = {}}
+    found[name] = adapter.detectKnownConflicts()
+  end
+  _G.extensions, _G.FS = previousExtensions, previousFS
+  equal(#stock, 0)
+  for name, conflicts in pairs(found) do equal(#conflicts, 1, name) end
+end
+
 tests.v068_compatibility_metadata_classification_is_explicit = function()
   local metadata = {primaryBeamNGTarget = "0.39", minimumBeamNGVersion = "0.38.6"}
   equal(compatibility.evaluate(metadata, "0.39.0.0").compatibilityState, "primary_target")

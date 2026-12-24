@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import datetime
 import hashlib
+import json
 import re
 import tempfile
 import unittest
@@ -53,14 +55,39 @@ class PackageTests(unittest.TestCase):
             "lua/ge/extensions/soturineChaosRandomizer.lua",
             "ui/modules/apps/soturineChaosRandomizer/app.png",
             "ui/modules/apps/soturineChaosRandomizer/assets/branding/fox-64.png",
-            "locales/translations/pt-BR/main.translation.json",
+            "locales/translations/pt_BR/soturineChaosRandomizer.translation.json",
         ):
             self.assertIn(required, names)
+        # The game merges the *.translation.json files of a language folder. A file named like one
+        # of its own replaces it, and a folder it does not have becomes a language in its menu.
+        game_languages = {"de_DE", "en-US", "es_419", "es_ES", "fr_FR", "ja_JP", "ko_KR", "pl_PL",
+                          "pt_BR", "pt_PT", "ru_RU", "zh_Hans", "zh_Hant"}
+        for name in names:
+            if name.startswith("locales/"):
+                _, _, language, filename = name.split("/")
+                self.assertIn(language, game_languages)
+                self.assertEqual(filename, "soturineChaosRandomizer.translation.json")
         roots = {name.split("/", 1)[0] for name in names}
         self.assertTrue({"lua", "ui", "settings", "locales"}.issubset(roots))
         self.assertNotIn("soturine_chaos_randomizer", roots)
         with zipfile.ZipFile(self.archive) as value:
             self.assertEqual(value.read("VERSION").decode("utf-8").strip(), self.version)
+
+    def test_the_mod_manager_card_describes_this_version_without_repository_identity(self) -> None:
+        card = json.loads((ROOT / validate_package.MOD_CARD_PATH).read_text(encoding="utf-8"))
+        validate_package.validate_mod_card(card, self.version)
+        for override in ({"version_string": "0.0.1"}, {"tag_line": ""}, {"last_update": None}, {"tagid": "ABC"}):
+            with self.assertRaises(validate_package.PackageValidationError):
+                validate_package.validate_mod_card({**card, **override}, self.version)
+        # BeamNG keeps the copy with the newest date, so a release may not carry an old one.
+        released = re.search(rf"## \[{re.escape(self.version)}\] - (\d{{4}}-\d\d-\d\d)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        if released:
+            date = datetime.datetime.fromisoformat(released.group(1)).replace(tzinfo=datetime.timezone.utc)
+            self.assertGreaterEqual(card["last_update"], int(date.timestamp()))
+        # The game translates the card description by using the sentence itself as the key.
+        for language in ("pt_BR", "pt_PT", "es_ES", "es_419"):
+            catalog = json.loads((ROOT / f"locales/translations/{language}/soturineChaosRandomizer.translation.json").read_text(encoding="utf-8"))
+            self.assertIn(card["tag_line"], catalog, language)
 
     def test_package_metadata_is_normalized_and_free_of_machine_paths(self) -> None:
         pattern = re.compile(rb"(?:[A-Za-z]:\\|/" + rb"Users/|/" + rb"home/)")
@@ -72,7 +99,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(info.create_system, 3)
                 self.assertEqual(info.external_attr >> 16, 0o100644)
                 data = value.read(info)
-                if not info.filename.endswith(".png"):
+                if not info.filename.endswith((".png", ".jpg")):
                     self.assertIsNone(pattern.search(data), info.filename)
                 path = Path(info.filename)
                 if path.suffix.lower() in package_mod.TEXT_SUFFIXES or info.filename in package_mod.TEXT_FILENAMES:

@@ -42,8 +42,8 @@ handling, and the documented Intel D3D12 VRAM/OOM limitation. No additional
 
 The sole frontend is the Vue Runtime UI app beside `app.json`; no Angular
 fallback is packaged. `ScrSelect` wraps the inspected 0.39.4 `BngSmartSelect`
-contract. BeamNG host catalogs under `locales/translations/en-US`, `pt-BR`, and
-`es-ES` provide the app picker name/description, while parity-complete internal
+contract. BeamNG host catalogs under `locales/translations`, in the folder names
+of the game, provide the app picker name/description, while parity-complete internal
 Vue catalogs provide app content. Runtime aliases such as `pt_BR`, `pt_PT`,
 `es_ES`, and `es_419` map to the internal language families without becoming
 vehicle identity.

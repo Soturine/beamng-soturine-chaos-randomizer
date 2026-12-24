@@ -86,3 +86,7 @@ export const aiFinishTime = seconds => {
   const tenths = Math.max(0, Math.round((Number(seconds) || 0) * 10))
   return `${Math.floor(tenths / 600)}:${(tenths % 600 / 10).toFixed(1).padStart(4, "0")}`
 }
+
+// One readable line per distinct reason in a list of per-car failures.
+export const failureLabels = (failures, resultLabel) =>
+  [...new Set((Array.isArray(failures) ? failures : []).map(failure => resultLabel(failure.reason, false)))]

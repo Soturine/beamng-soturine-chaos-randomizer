@@ -40,8 +40,8 @@ local function resolve(adapter, options, lineup)
 
   local playerId = tonumber(lineup.playerVehicleId or lineup.playerParticipantVehicleId)
   local playerOk, player = false, nil
-  if playerId and type(adapter.objectFrame) == "function" then
-    playerOk, player = adapter.objectFrame(playerId)
+  if playerId and type(adapter.objectCenterFrame) == "function" then
+    playerOk, player = adapter.objectCenterFrame(playerId)
   end
   if playerOk ~= true or type(player) ~= "table" then player = nil end
 

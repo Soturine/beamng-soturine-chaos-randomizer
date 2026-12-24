@@ -419,10 +419,13 @@ function M.create(ctx)
   function C.validateDNAFinal(active)
     if ensureEnergyStorageFloor(active, "dna_validation") then return end
     active.phase = "dna_validation"
-    local transitioned, transitionError = operationState.transition(runtime.state, "validating", false)
-    if not transitioned then
-      failActive(adapter.errorValue("state_error", transitionError), true, "dna_validation")
-      return
+    -- A check that found the parts still loading comes back here in the same state.
+    if runtime.state.state ~= "validating" then
+      local transitioned, transitionError = operationState.transition(runtime.state, "validating", false)
+      if not transitioned then
+        failActive(adapter.errorValue("state_error", transitionError), true, "dna_validation")
+        return
+      end
     end
     local safe, safetyOrError = validateFinalVehicle(active, "dna_validation")
     if safe == nil then return end

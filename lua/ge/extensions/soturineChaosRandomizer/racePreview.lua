@@ -87,6 +87,13 @@ local function localPose(anchor, position, forward)
   }
 end
 
+-- "1 - Gavril D-Series", or only the number while the slot has no car name yet.
+local function markerLabel(index, name)
+  local mark = index == 0 and "P" or tostring(index)
+  if not name or name == "" or name == "Competitor " .. mark or name == "Player" then return mark end
+  return mark .. " - " .. tostring(name)
+end
+
 local function slot(index, name, status, placement, margin, rawDimensions, anchor)
   placement = type(placement) == "table" and placement or {}
   local bounds = dimensions(rawDimensions or placement.dimensions)
@@ -113,7 +120,7 @@ local function slot(index, name, status, placement, margin, rawDimensions, ancho
     overlapStatus = overlapStatus,
     positionStatus = positionStatus,
     visual = STATUS_VISUAL[status] or "planned",
-    label = tostring(index == 0 and "P" or index) .. " - " .. tostring(name or ""),
+    label = markerLabel(index, name),
   }
 end
 
@@ -144,7 +151,7 @@ local function build(kind, plan, lineup, playerPlacement, enabled, anchor)
     renderer = {renderedMarkerCount = 0, requestedMarkerCount = 0, lastErrorCode = nil, missing = {}},
   }
   if playerPlacement then
-    preview.slots[#preview.slots + 1] = slot(0, "Player", "player", playerPlacement,
+    preview.slots[#preview.slots + 1] = slot(0, playerPlacement.name or "Player", "player", playerPlacement,
       preview.spacing.safetyMargin, playerPlacement.dimensions, normalizedAnchor)
   end
   for index, placement in ipairs(plan.placements or {}) do
@@ -233,7 +240,7 @@ local function update(preview, lineup)
         marker.name = competitor.name
         marker.status = competitor.status
         marker.visual = STATUS_VISUAL[competitor.status] or "planned"
-        marker.label = tostring(marker.slot) .. " - " .. tostring(competitor.name)
+        marker.label = markerLabel(marker.slot, competitor.name)
         if competitor.previewDimensions then
           marker.bounds = dimensions(competitor.previewDimensions)
           marker.actualBoundsKnown = marker.bounds.actual

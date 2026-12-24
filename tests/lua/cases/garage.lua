@@ -212,6 +212,63 @@ tests.dna_adapter_preserves_last_known_good_before_write = function()
   _G.jsonReadFile, _G.jsonWriteFile = oldRead, oldWrite
 end
 
+-- Numbers longer than the ten digits BeamNG writes to a file.
+local longTuning = {{name = "$camber", value = 1 / 3}}
+
+tests.v081_a_saved_vehicle_is_still_there_after_a_restart = function()
+  local entry = sampleDNA({tuning = longTuning})
+  local library = assert(vehicleDNAStorage.add(vehicleDNAStorage.create(3), entry))
+  local reopened, reason = vehicleDNAStorage.normalizeLibrary(pipelineHarness.gameFile(library))
+  truthy(reopened, reason)
+  equal(#reopened.entries, 1)
+end
+
+tests.v081_long_numbers_do_not_refuse_the_save = function()
+  local oldRead, oldWrite = rawget(_G, "jsonReadFile"), rawget(_G, "jsonWriteFile")
+  local written = {}
+  _G.jsonReadFile = function(path) return util.deepCopy(written[path]) end
+  _G.jsonWriteFile = function(path, value) written[path] = pipelineHarness.gameFile(value); return true end
+  local value = {kind = "next", distance = 1000 / 3}
+  local ok, result = adapter.saveDNALibrary(value, {kind = "previous", distance = 2000 / 3})
+  local lineupOk, lineupResult = adapter.saveLineupLibrary(value)
+  written[adapter.DNA_LIBRARY_PATH].distance = 333.4
+  local wrong = util.deepEqual(written[adapter.DNA_LIBRARY_PATH], value, 1e-10)
+  _G.jsonReadFile, _G.jsonWriteFile = oldRead, oldWrite
+  equal(ok, true); truthy(lineupOk, lineupResult and lineupResult.cause); equal(wrong, false)
+end
+
+tests.v081_a_saved_lineup_is_still_there_after_a_restart = function()
+  local persistence = require("ge/extensions/soturineChaosRandomizer/lineupPersistence")
+  local lineup = assert(S.raceManager.create({count = 2, episodeSeed = "restart"}))
+  lineup.competitors[1].dna = sampleDNA({tuning = longTuning})
+  local library = persistence.create(5)
+  truthy(persistence.add(library, lineup))
+  local file = pipelineHarness.gameFile(library)
+  equal(#persistence.load(file).entries, 1)
+  file.entries[1].competitors[1].dna.fingerprints.final = "scrfp1-0000000000000000"
+  equal(#persistence.load(file).entries, 1)
+end
+
+tests.v081_one_damaged_vehicle_does_not_hide_the_others = function()
+  local library = vehicleDNAStorage.create(5)
+  for index = 1, 3 do library = assert(vehicleDNAStorage.add(library, sampleDNA({id = "car", name = "Car " .. index}))) end
+  local file = pipelineHarness.gameFile(library)
+  -- v0.8.0 signed the digits that the file does not keep; the third entry is really broken.
+  file.entries[2].fingerprints.final = "scrfp1-0000000000000000"
+  file.entries[3].final = nil
+  local harness = pipelineHarness.new({library = file})
+  local garage = harness.main.requestState().garage
+  equal(garage.loaded, true)
+  equal(garage.loadStatus, "partially_recovered")
+  equal(garage.total, 2)
+  -- The next save replaces the file, so what could not be read is kept aside first.
+  equal(#harness.preservedLibrary.entries, 3)
+  harness = pipelineHarness.new({library = {kind = "something else"}})
+  garage = harness.main.requestState().garage
+  equal(garage.loadStatus, "failed")
+  equal(harness.preservedLibrary.kind, "something else")
+end
+
 tests.dna_adapter_loads_last_known_good_explicitly = function()
   local oldRead = rawget(_G, "jsonReadFile")
   _G.jsonReadFile = function(path)
@@ -514,6 +571,57 @@ tests.restore_exact_uses_one_transaction_and_strict_readback = function()
   equal(state.lastResult.code, "dna_restore_exact")
   equal(state.lastResult.details.exact, true)
   equal(state.lastResult.details.verified, true)
+end
+
+tests.v081_restore_waits_for_a_vehicle_that_cannot_be_checked_yet = function()
+  local harness = pipelineHarness.new()
+  truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
+  truthy(harness.main.saveVehicleDNA("Slow Fixture"))
+  local id = harness.main.requestState().garage.entries[1].id
+  local read, unread = harness.adapter.getCurrentSlotSnapshot, 0
+  harness.adapter.getCurrentSlotSnapshot = function(...)
+    if unread < 1 and harness.main.requestState().operationState == "validating" then
+      unread = unread + 1
+      return false, harness.adapter.errorValue("missing_parts_tree", "the game is still loading the parts")
+    end
+    return read(...)
+  end
+  truthy(harness.main.restoreVehicleDNA(id, "exact", false))
+  pipelineHarness.confirmReplacement(harness)
+  while harness.pendingParts do pipelineHarness.confirmParts(harness) end
+  if harness.pendingTuning then pipelineHarness.confirmTuning(harness) end
+  pipelineHarness.advance(harness, 0.5, nil, 8)
+  equal(unread, 1)
+  local state = harness.main.requestState()
+  equal(state.lastResult.code, "dna_restore_exact")
+  equal(state.lastResult.success, true)
+end
+
+tests.v081_restore_judges_the_vehicle_with_current_evidence = function()
+  local validator = require("ge/extensions/soturineChaosRandomizer/validator")
+  local validateGraph, final = validator.validateGraph, {}
+  local harness = pipelineHarness.new()
+  truthy(pipelineHarness.driveSuccess(harness, "fullRandom"))
+  truthy(harness.main.saveVehicleDNA("No Engine"))
+  local id = harness.main.requestState().garage.entries[1].id
+  -- A saved vehicle may lack its engine. Old evidence would leave that undecided forever.
+  validator.validateGraph = function(graph, baseline, protect)
+    final[#final + 1] = graph.evidence and graph.evidence.phaseCurrent
+    return validateGraph(graph, util.shallowMerge(baseline, {requiredRoles = {propulsion_other = 1}}), protect)
+  end
+  local ok, message = pcall(function()
+    truthy(harness.main.restoreVehicleDNA(id, "exact", false))
+    pipelineHarness.confirmReplacement(harness)
+    while harness.pendingParts do pipelineHarness.confirmParts(harness) end
+    if harness.pendingTuning then pipelineHarness.confirmTuning(harness) end
+    pipelineHarness.advance(harness, 0.5, nil, 8)
+  end)
+  validator.validateGraph = validateGraph
+  truthy(ok, message)
+  equal(final[#final], true)
+  local state = harness.main.requestState()
+  equal(state.lastResult.code, "dna_restore_exact")
+  equal(state.lastResult.success, true)
 end
 
 tests.restore_exact_failure_rolls_back_original_state = function()

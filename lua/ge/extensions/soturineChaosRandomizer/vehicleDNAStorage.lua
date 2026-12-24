@@ -56,6 +56,30 @@ local function normalizeLibrary(library, limit)
   return normalized, nil, {canonicalBytes = total}
 end
 
+-- Reads a library from disk vehicle by vehicle, so that one that cannot be used
+-- never hides the others. Returns the library and how many were left out.
+local function load(library, limit)
+  local normalized, reason = normalizeLibrary(library, limit)
+  if normalized then return normalized, 0 end
+  if type(library) ~= "table" or type(library.entries) ~= "table" then return nil, reason end
+  local readable = util.shallowMerge(library, {entries = {}})
+  local seen, rejected = {}, 0
+  for _, entry in ipairs(library.entries) do
+    local candidate, problem = entry, nil
+    if not validate(candidate) then candidate = schema.refreshFingerprints(entry) end
+    if not validate(candidate) or seen[candidate.id] then problem = true end
+    if problem then rejected = rejected + 1
+    else
+      seen[candidate.id] = true
+      readable.entries[#readable.entries + 1] = candidate
+    end
+  end
+  if #readable.entries == 0 then return nil, reason end
+  normalized, reason = normalizeLibrary(readable, limit)
+  if not normalized then return nil, reason end
+  return normalized, rejected
+end
+
 -- Published with every state change: sums known sizes, never serializes.
 local function metrics(library)
   local entries = type(library) == "table" and library.entries or {}
@@ -310,6 +334,7 @@ end
 
 M.create = create
 M.normalizeLibrary = normalizeLibrary
+M.load = load
 M.find = find
 M.add = add
 M.remove = remove

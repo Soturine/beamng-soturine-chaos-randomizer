@@ -37,7 +37,7 @@ import { computed } from "vue"
 import { useStores } from "../../stores/index.js"
 import AIVehicleList from "./AIVehicleList.vue"
 import { useRaceReadiness } from "../../composables/useRaceReadiness.js"
-import { isActiveAI, normalizeFormationCode } from "../../services/raceProtocol.js"
+import { failureLabels, isActiveAI, normalizeFormationCode } from "../../services/raceProtocol.js"
 
 const stores = useStores()
 const core = stores.core.state
@@ -46,17 +46,17 @@ const { t, resultLabel } = stores.i18n
 const { lineup, summary, aiReady, plannedOpponents, blocked } = useRaceReadiness(stores)
 const behavior = computed(() => stores.race.state.aiOptions.behaviorPreset || "")
 const formation = computed(() => normalizeFormationCode(stores.race.state.placementOptions.mode))
-const warningCount = computed(() => (lineup.value?.warnings?.length || 0) + Number(summary.value.failed || 0))
+const warningCount = computed(() => (lineup.value?.warnings?.length || 0) + Number(summary.value.failed || 0)
+  + Number(stores.race.state.spawnDirector?.lastResult?.failed || 0))
 const hasAI = computed(() => (stores.race.state.aiDirector?.vehicles || []).length > 0)
 const running = computed(() => (stores.race.state.aiDirector?.vehicles || []).some(isActiveAI))
 const startResult = computed(() => {
   const result = core.lastResult
   if (!String(result?.code || "").startsWith("ai_director_")) return null
   const details = result.details || {}
-  const failures = Array.isArray(details.failures) ? details.failures : []
   return {
     requested: Number(details.requested || 0), started: Number(details.started || 0), failed: Number(details.failed || 0),
-    reasons: [...new Set(failures.map(failure => resultLabel(failure.reason, false)))],
+    reasons: failureLabels(details.failures, resultLabel),
   }
 })
 const start = () => stores.command.send("startAIQuickPreset", [behavior.value])
