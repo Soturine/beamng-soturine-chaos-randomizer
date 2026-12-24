@@ -77,7 +77,7 @@ evidence-based: automated validation can pass while in-game validation remains
 **Pending owner validation**. See
 [BeamNG 0.41 compatibility](docs/BEAMNG_0.41_COMPATIBILITY.md) and
 [current validation](docs/status/CURRENT_VALIDATION.md). The current owner-live
-checklist is [v0.8.0 live results](docs/testing/v0.8.0/LIVE_RESULTS.md).
+checklist is [v0.8.1 live results](docs/testing/v0.8.1/LIVE_RESULTS.md).
 The ZIP is for PC; BeamNG does not support mods on PS5.
 
 ## Data and safety

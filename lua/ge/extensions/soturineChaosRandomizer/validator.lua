@@ -444,6 +444,8 @@ local function validateGraph(graph, baseline, protectCriticalParts)
     -- load). Only a part that was there and is gone deserves a warning.
     local original = baseline.nodes and baseline.nodes[missing.slotPath]
     local removed = original ~= nil and (original.part or "") ~= ""
+    -- With "allow missing parts" on, taking it out is the requested result.
+    removed = removed and missing.classification ~= "optional_missing_allowed"
     if missing.fatal ~= true and (removed or missing.classification == "mod_metadata_required_unproven") then
       warnings[#warnings + 1] = {
         slotPath = missing.slotPath, reason = missing.classification,

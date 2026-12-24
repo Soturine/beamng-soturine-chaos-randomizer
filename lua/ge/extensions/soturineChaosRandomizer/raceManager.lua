@@ -1032,7 +1032,14 @@ local function summary(lineup)
   return result
 end
 
+-- One opponent's progress as a share of the whole Race; any other operation is its own whole.
+local function overallProgress(lineup, index, phaseProgress)
+  if not lineup or not index then return phaseProgress end
+  return util.clamp((index - 1 + phaseProgress) / math.max(1, #(lineup.competitors or {})), 0, 1)
+end
+
 M.PRESETS = PRESETS
+M.overallProgress = overallProgress
 M.RULE_DEFAULTS = RULE_DEFAULTS
 M.POLICY_FIELDS = POLICY_FIELDS
 M.PRESET_POLICIES = PRESET_POLICIES

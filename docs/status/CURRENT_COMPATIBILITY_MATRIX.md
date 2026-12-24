@@ -1,6 +1,6 @@
 # Current compatibility matrix
 
-Published: **0.8.0 experimental prerelease**. Primary target: BeamNG 0.41
+Published: **0.8.1 experimental prerelease**. Primary target: BeamNG 0.41
 (source-checked against 0.41.0.0 build 332972). Minimum family: 0.39.
 
 "Headless" means the command was seen working in the real 0.41 game without a

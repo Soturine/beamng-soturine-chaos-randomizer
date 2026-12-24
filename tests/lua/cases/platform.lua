@@ -251,6 +251,23 @@ tests.v069_oobb_xyz_dimension_cache_invalidates_recycled_ids = function()
   truthy(p1.dimensions.invalidate(state, 44)); equal(p1.dimensions.snapshot(state).size, 0)
 end
 
+-- In the game type(vec3()) is "cdata"; a string with fields stands in for a
+-- value that is neither table nor userdata in plain Lua.
+tests.v081_dimensions_read_the_games_own_vector_type = function()
+  local strings = getmetatable("")
+  local index = strings.__index
+  strings.__index = function(value, key)
+    if value == "vector" then return ({x = 1.2, y = 6.1, z = 1.5})[key] end
+    return string[key]
+  end
+  local ok, measured = pcall(p1.dimensions.readObject, {
+    getSpawnWorldOOBB = function() return {getHalfExtents = function() return "vector" end} end,
+  })
+  strings.__index = index
+  truthy(ok, measured); truthy(measured, "the size of the car was not read")
+  near(measured.width, 2.4); near(measured.length, 12.2); near(measured.height, 3)
+end
+
 tests.v069_incremental_index_is_chunked_cancellable_restartable_and_atomic = function()
   local state = p1.indexer.create()
   local working, committed = {}, {"last-known-good"}

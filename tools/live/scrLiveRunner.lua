@@ -105,6 +105,11 @@ case("BOOT", "Extension loads, indexes the installed content and accepts command
   evidence.index = {models = state.index.models, configurations = state.index.configurations, seconds = state.index.duration}
   evidence.compatibility = state.compatibility and state.compatibility.compatibilityState
   evidence.version = state.extensionVersion
+  evidence.conflicts = {}
+  for _, conflict in ipairs(state.conflicts or {}) do
+    table.insert(evidence.conflicts, conflict.id .. " " .. tostring(conflict.evidence))
+  end
+  check(#evidence.conflicts == 0, "a conflict was reported in a clean game")
   evidence.missingCapabilities = {}
   for name, value in pairs(state.capabilities or {}) do
     if value == false then table.insert(evidence.missingCapabilities, name) end
@@ -187,13 +192,17 @@ case("RACE", "A Race generates and places opponents without moving the player", 
   local accepted, code = send("createChaosLineup", {count = 3, preset = "Balanced", participationMode = "spectator",
     episodeSeed = "LIVE-0001", formation = "GRID", spacingMode = "automatic", formationOrigin = "automatic", headingMode = "camera"})
   check(accepted, "race refused: " .. tostring(code))
-  local seated = true
+  local seated, early = true, 0
   local done = waitFor(300, function()
     seated = seated and playerId() == player
     local current = snapshot().lineup and state.lineup.current
+    local waiting = current and (current.summary or {}).generationReady or 3
+    if waiting < 3 and state.busy then early = math.max(early, (state.progress or {}).overallProgress or 0) end
     return current and current.generationState ~= "lineup_processing" and state.busy ~= true
   end)
   check(done, "race generation never finished")
+  evidence.highestProgressBeforeTheLastCar = early
+  check(early < 1, "the bar showed 100% with cars still missing")
   local current = state.lineup.current
   evidence.generation, evidence.summary = current.generationState, current.summary
   evidence.slots = {}
@@ -474,6 +483,68 @@ case("DIAG_SPAWN", "Occupancy reported by the engine around a background spawn",
   local id = vehicle:getID()
   sample("same frame", id); coroutine.yield(); sample("next frame", id); pause(2); sample("two seconds", id)
   vehicle:delete(); pause(1)
+end)
+
+-- BeamNG centers a teleported car on the requested point; getPosition is the
+-- reference node, which sits far from the center in long or modified vehicles.
+case("LONG_VEHICLES", "Long vehicles reach the slot they were given", function(evidence)
+  local adapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
+  local placement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
+  local base = positionOf(playerId())
+  local failed = {}
+  evidence.vehicles = {}
+  for index, item in ipairs({{"racetruck", "tt1_unlimited"}, {"pickup", "d15_roadsport_awd_M"}, {"us_semi", "t83_sleeper"}, {"pickup", "d15_crew_4wd_M"},
+    {"citybus", "base"}, {"etki", "2400ix_M_alt"}}) do
+    local vehicle = core_vehicles.spawnNewVehicle(item[1], {config = "vehicles/" .. item[1] .. "/" .. item[2] .. ".pc",
+      pos = base + vec3(40, 25 * index, 0.5), rot = quat(0, 0, 0, 1), autoEnterVehicle = false})
+    pause(3)
+    local id, target = vehicle:getID(), base + vec3(-40, 25 * index, 0.2)
+    local center, forward = vec3(vehicle:getSpawnWorldOOBBCenterXYZ()), vec3(vehicle:getDirectionVector())
+    local row = {model = item[1], length = (adapter.vehicleDimensions(id, 0) or {}).length,
+      centerAheadOfReference = (center - vec3(vehicle:getPosition())):dot(forward)}
+    row.placed, row.reason = adapter.placeVehicle(id, {position = {x = target.x, y = target.y, z = target.z}, forward = {x = 0, y = 1, z = 0}})
+    pause(1.5)
+    local function flat(value) return math.sqrt((value.x - target.x) ^ 2 + (value.y - target.y) ^ 2) end
+    row.referenceError, row.centerError = flat(vehicle:getPosition()), flat(vec3(vehicle:getSpawnWorldOOBBCenterXYZ()))
+    local readable, position = (adapter.objectCenter or adapter.objectPosition)(id)
+    row.modError = readable and flat(position)
+    if not row.modError or row.modError > placement.ARRIVAL_DISTANCE then failed[#failed + 1] = item[1] end
+    local half = vehicle:getSpawnWorldOOBB():getHalfExtents()
+    row.realLength, row.extentsType = half.y * 2, type(half)
+    if not row.length or math.abs(row.length - row.realLength) > 0.5 then failed[#failed + 1] = item[1] .. " (length)" end
+    evidence.vehicles[#evidence.vehicles + 1] = row
+    vehicle:delete(); pause(0.5)
+  end
+  local function spawnCar(model, config, position)
+    local car = core_vehicles.spawnNewVehicle(model, {config = "vehicles/" .. model .. "/" .. config .. ".pc",
+      pos = position, rot = quat(0, 0, 0, 1), autoEnterVehicle = false})
+    return car:getID()
+  end
+  local lead = spawnCar("pickup", "d15_crew_4wd_M", base + vec3(80, 0, 0.5))
+  local followers = {spawnCar("racetruck", "tt1_unlimited", base + vec3(110, 0, 0.5)), spawnCar("citybus", "base", base + vec3(130, 0, 0.5))}
+  pause(4)
+  local frame = require("ge/extensions/soturineChaosRandomizer/raceFormationFrame").resolve(adapter,
+    {formationOrigin = "player"}, {playerParticipates = true, playerVehicleId = lead})
+  local dimensions = {}
+  for index, id in ipairs(followers) do dimensions[index] = adapter.vehicleDimensions(id, 1) or {} end
+  evidence.formation = {}
+  for _, mode in ipairs({"Single File Behind", "Line", "Grid"}) do
+    local plan, reason = require("ge/extensions/soturineChaosRandomizer/spawnDirector").plan(frame, {mode = mode, count = 2,
+      spacingMode = "automatic", safetyMargin = 1.5, headingMode = "camera", vehicleDimensions = dimensions,
+      originDimensions = adapter.vehicleDimensions(lead, 0)}, adapter.raycastGround, {})
+    check(plan, mode .. ": " .. tostring(reason))
+    for index, id in ipairs(followers) do adapter.placeVehicle(id, plan.placements[index]) end
+    pause(1.5)
+    for index, id in ipairs(followers) do
+      local wanted = plan.placements[index].position
+      local x, y = getObjectByID(id):getSpawnWorldOOBBCenterXYZ()
+      local miss = math.sqrt((x - wanted.x) ^ 2 + (y - wanted.y) ^ 2)
+      table.insert(evidence.formation, {mode = mode, car = index, miss = miss})
+      if miss > placement.ARRIVAL_DISTANCE then failed[#failed + 1] = mode .. " car " .. index .. " pushed aside" end
+    end
+  end
+  for _, id in ipairs({lead, followers[1], followers[2]}) do getObjectByID(id):delete() end
+  check(#failed == 0, "wrong for: " .. table.concat(failed, ", "))
 end)
 
 local function runAll()

@@ -248,7 +248,7 @@ tests.v079_final_formation_origin_heading_clearance_and_rigid_fallback_are_indep
     cameraFrame = function() return true, {
       position = {x = 100, y = 100, z = 5}, forward = {x = 0, y = 1, z = 0},
     } end,
-    objectFrame = function(vehicleId) return true, {
+    objectCenterFrame = function(vehicleId) return true, {
       position = {x = 10, y = 20, z = 5}, forward = {x = 1, y = 0, z = 0}, vehicleId = vehicleId,
     } end,
   }
@@ -438,8 +438,8 @@ tests.v0711_preview_follows_live_anchor_without_planning_or_publishing_per_frame
   end
   local stubs = {
     cameraFrame = function() return true, {position = {x = 100, y = 100, z = 30}, forward = {x = 0, y = 1, z = 0}, right = {x = 1, y = 0, z = 0}} end,
-    objectFrame = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, frameCopy(playerFrame) end,
-    objectPosition = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, util.deepCopy(playerFrame.position) end,
+    objectCenterFrame = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, frameCopy(playerFrame) end,
+    objectCenter = function(id) if id ~= 7 then return false, "vehicle_missing" end return true, util.deepCopy(playerFrame.position) end,
     raycastGround = function(position)
       counts.raycast = counts.raycast + 1
       return true, {point = {x = position.x, y = position.y, z = 0}, normal = {x = 0, y = 0, z = 1}}
@@ -672,6 +672,60 @@ tests.v0710_race_readiness_is_canonical_and_ordered = function()
   local summary = raceManager.summary(lineup)
   equal(summary.generationReady, 2); equal(summary.placementReady, 1); equal(summary.aiReady, 1)
   equal(summary.drivable, 2)
+end
+
+-- Owner finding in 0.8.0: the bar showed 100% as soon as the first of three cars was ready.
+tests.v081_race_progress_is_a_share_of_all_the_cars = function()
+  local lineup = {competitors = {{}, {}, {}}}
+  near(raceManager.overallProgress(lineup, 1, 1), 1 / 3, 1e-9)
+  near(raceManager.overallProgress(lineup, 2, 0.5), 0.5, 1e-9)
+  equal(raceManager.overallProgress(lineup, 3, 1), 1)
+  equal(raceManager.overallProgress(nil, nil, 0.4), 0.4)
+  equal(raceManager.overallProgress(lineup, nil, 1), 1)
+end
+
+-- Owner finding in 0.8.0: BeamNG centers the car on the slot. Measured in 0.41,
+-- the reference node is 1.8 m from the center in a crew pickup, 4.8 m in a bus.
+tests.v081_long_vehicles_are_planned_and_checked_by_their_center = function()
+  local spawnAdapter = require("ge/extensions/soturineChaosRandomizer/spawnApiAdapter")
+  local racePlacement = require("ge/extensions/soturineChaosRandomizer/racePlacement")
+  local center, headed = {x = 0, y = 0}, {x = 0, y = 1, z = 0}
+  local offset = 4.8
+  local previous = rawget(_G, "getObjectByID")
+  _G.getObjectByID = function(id)
+    if id ~= 301 then return nil end
+    return {
+      getPosition = function() return {x = center.x, y = center.y + offset, z = 0.4} end,
+      getDirectionVector = function() return headed end,
+      getSpawnWorldOOBBCenterXYZ = function() return center.x, center.y, 1.1 end,
+    }
+  end
+  local ok, failure = pcall(function()
+    local registry = managedVehicleRegistry.create(4)
+    local entry = assert(managedVehicleRegistry.register(registry, 301, {
+      competitorId = "c1", targetConfirmed = true, validated = true}))
+    managedVehicleRegistry.markReady(registry, entry.handle, entry.targetGeneration,
+      {busy = false, targetConfirmed = true, validated = true})
+    local competitor = {index = 1, id = "c1", managedHandle = entry.handle, currentVehicleId = 301,
+      drivable = true, raceStatus = "Ready"}
+    local deps = {registry = registry, now = 0, timeout = 5,
+      authorize = function() return entry end,
+      place = function(_, placement) center = {x = placement.position.x, y = placement.position.y}; return true end,
+      exists = function() return true end, position = spawnAdapter.objectCenter,
+      aiUsable = function() return true end}
+    local run = {competitors = {competitor}, requested = 1,
+      placements = {{position = {x = 30, y = 40, z = 0.2}, forward = headed}}}
+    racePlacement.dispatch(run, deps)
+    equal(competitor.raceStatus, "Ready", "moving a car must keep a status the saved Race accepts")
+    for scan = 1, 2 do deps.now = scan * 0.1; racePlacement.poll(run, deps) end
+    equal(run.failed, 0); equal(competitor.placementState, "placed")
+
+    local frame = assert(raceFormationFrame.resolve(spawnAdapter, {formationOrigin = "player"},
+      {playerParticipates = true, playerVehicleId = 301}))
+    near(frame.position.x, 30, 1e-9); near(frame.position.y, 40, 1e-9); near(frame.position.z, 0.4, 1e-9)
+  end)
+  _G.getObjectByID = previous
+  if not ok then error(failure, 0) end
 end
 
 tests.v0710_position_all_is_one_batch_with_parallel_readback_and_targeted_retry = function()

@@ -8,7 +8,7 @@ end
 
 local function xyz(value, y, z)
   if util.isFinite(value) and util.isFinite(y) and util.isFinite(z) then return value, y, z end
-  if type(value) ~= "table" and type(value) ~= "userdata" then return nil end
+  -- BeamNG vectors are LuaJIT cdata, neither table nor userdata: read the fields.
   local ok, xValue, yValue, zValue = pcall(function() return value.x, value.y, value.z end)
   if ok and util.isFinite(xValue) and util.isFinite(yValue) and util.isFinite(zValue) then
     return xValue, yValue, zValue

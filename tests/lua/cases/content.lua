@@ -362,6 +362,20 @@ tests.v064_optional_and_unproven_mod_absence_are_nonfatal = function()
   equal(#result.failures, 0)
 end
 
+-- Owner finding in 0.8.0: every Scramble with missing parts allowed ended "with a verification warning".
+tests.v081_a_part_the_player_allowed_to_go_is_not_a_warning = function()
+  local function graph(part, allow)
+    local scan = assert(slotScanner.scan({children = {
+      optional = {id = "optional", path = "/optional/", chosenPartName = part, children = {}},
+    }}, {["/optional/"] = {}}))
+    return validator.buildGraph(scan, {type = "Car"}, {allowMissingParts = allow})
+  end
+  local allowed = validator.validateGraph(graph("", true), graph("spoiler", true), false)
+  equal(#allowed.warnings, 0); equal(#allowed.missingParts, 1)
+  local refused = validator.validateGraph(graph("", false), graph("spoiler", false), false)
+  equal(refused.warnings[1].reason, "optional_missing")
+end
+
 tests.alpha2_tracker_switch_classification_contract = function()
   local tracker = alpha2Tracker({returnedVehicleId = 2})
   vehicleTargetTracker.onSwitched(tracker, 2, 99, 1, false)

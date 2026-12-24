@@ -2,6 +2,20 @@
 
 All notable changes are documented here using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] - 2026-12-24
+
+Fixes from the first owner session of v0.8.0.
+
+### Fixed
+
+- Position All left long vehicles out. Car sizes were never read in the real game, and slots were planned and checked by the reference node instead of the center of the car.
+- Single player showed a warning that multiplayer synchronization was active.
+- Scramble and Full Random ended with a verification warning only because optional parts were removed, which *Allow missing parts* asks for.
+- The Race progress bar reached 100% when the first car was ready.
+- A car that is not positioned or does not start now shows the reason, and counts in the warnings before the start.
+- The race was not saved while cars were being positioned.
+- The text of an orange button was hard to read under the pointer, and AI names ran into their status.
+
 ## [0.8.0] - 2026-12-24
 
 BeamNG.drive 0.41 experimental prerelease. For the first time the package itself was run inside the real game, headless and with an isolated profile; most fixes below come from what that showed.

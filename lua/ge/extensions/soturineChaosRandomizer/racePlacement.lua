@@ -7,7 +7,7 @@
 --   deps.authorize(c)    -> entry | nil, reason, placementState
 --   deps.place(id, p)    -> ok, reason   (spawn.safeTeleport underneath)
 --   deps.exists(id)      -> boolean
---   deps.position(id)    -> ok, {x,y,z} | reason
+--   deps.position(id)    -> ok, center {x,y,z} | reason
 --   deps.aiUsable(c)     -> boolean
 --   deps.now, deps.timeout
 local util = require("ge/extensions/soturineChaosRandomizer/util")
@@ -61,7 +61,7 @@ local function dispatch(run, deps)
           competitor = competitor, placement = util.deepCopy(placement),
           deadline = deps.now + deps.timeout, settledScans = 0, attempts = 1,
         }
-        competitor.raceStatus, competitor.placementState = "Loading", "placing"
+        competitor.placementState = "placing"
       else
         release(deps, entry.handle)
         fail(run, competitor, placementReason)

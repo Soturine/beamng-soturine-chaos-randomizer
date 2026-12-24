@@ -221,7 +221,7 @@ function M.create(ctx)
     local playerPositionOk, playerPosition = false, nil
     local playerForwardOk, playerForward = false, nil
     if playerOk and type(playerVehicleId) == "number" then
-      playerPositionOk, playerPosition = spawnAdapter.objectPosition(playerVehicleId)
+      playerPositionOk, playerPosition = spawnAdapter.objectCenter(playerVehicleId)
       playerForwardOk, playerForward = spawnAdapter.playerForward()
     end
     if origin == "automatic" and playerPositionOk and playerForwardOk then
@@ -726,7 +726,7 @@ function M.create(ctx)
     if enumerated then return all end
     local positions = {}
     for _, entry in ipairs(managedRegistry.list(runtime.managedVehicles)) do
-      if entry.status ~= "destroyed" then local ok, position = spawnAdapter.objectPosition(entry.vehicleId); if ok then positions[#positions + 1] = position end end
+      if entry.status ~= "destroyed" then local ok, position = spawnAdapter.objectCenter(entry.vehicleId); if ok then positions[#positions + 1] = position end end
     end
     return positions
   end
@@ -824,8 +824,8 @@ function M.create(ctx)
       position = util.deepCopy(frame.position), forward = util.deepCopy(frame.forward),
     }
     if playerVehicleId then
-      local positionOk, position = spawnAdapter.objectPosition(playerVehicleId)
-      local frameOk, playerFrame = spawnAdapter.objectFrame(playerVehicleId)
+      local positionOk, position = spawnAdapter.objectCenter(playerVehicleId)
+      local frameOk, playerFrame = spawnAdapter.objectCenterFrame(playerVehicleId)
       local playerDimensions = spawnAdapter.vehicleDimensions(playerVehicleId, 0)
       if type(playerDimensions) == "table" then playerDimensions.source = "actual_vehicle_bounds" end
       if positionOk then
@@ -1043,7 +1043,7 @@ function M.create(ctx)
       authorize = C.authorizeSlotPlacement,
       place = spawnAdapter.placeVehicle,
       exists = spawnAdapter.objectExists,
-      position = spawnAdapter.objectPosition,
+      position = spawnAdapter.objectCenter,
       aiUsable = function(competitor)
         return raceManager.isAIUsable(runtime.lineup.current, competitor, runtime.managedVehicles)
       end,
@@ -1057,7 +1057,13 @@ function M.create(ctx)
       runtime.spawnDirector.lastResult = {
         success = run.failed == 0, positioned = #run.spawned, failed = run.failed,
         operationId = run.operationId, generation = run.generation, kind = run.kind,
+        failures = util.deepCopy(run.failures),
       }
+      if run.failed > 0 then
+        diagnosticsModule.write(runtime.diagnostics, "W", "race_placement_partial", {
+          operationId = run.operationId, positioned = #run.spawned, failures = run.failures,
+        })
+      end
       if runtime.lineup.current then
         runtime.lineup.current.placementState = run.failed == 0 and "ready" or "partial"
       end

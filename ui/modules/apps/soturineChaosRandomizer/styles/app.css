@@ -35,6 +35,7 @@
 .scr-app button:focus-visible, .scr-app input:focus-visible, .scr-app select:focus-visible, .scr-app textarea:focus-visible { outline: 2px solid var(--scr-orange-bright); outline-offset: 2px; }
 .scr-app button:disabled { opacity: .45; cursor: not-allowed; }
 .scr-app button.is-hot, .scr-app .is-hot { background: var(--scr-orange); border-color: var(--scr-orange-bright); color: #170a04; font-weight: 800; }
+.scr-app button.is-hot:hover:not(:disabled), .scr-app button.is-hot:focus-visible { background: var(--scr-orange-bright); }
 .scr-app button.is-danger { border-color: #e34c4c; color: #ffb6b6; }
 .scr-header { flex: 0 0 auto; min-height: 50px; padding: 6px 8px; display: flex; gap: 7px; align-items: center; background: linear-gradient(100deg, #22140f, #292c31); border-bottom: 2px solid var(--scr-orange); }
 .scr-header img { width: 34px; height: 34px; flex: 0 0 auto; }
@@ -92,6 +93,7 @@
 .scr-thumbnail small { position: absolute; right: 2px; bottom: 2px; padding: 1px 3px; background: #000c; color: #ffcf8a; font-size: .55rem; }
 .scr-pagination { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
 .scr-competitor-list, .scr-managed-ai { display: grid; gap: 5px; }
+.scr-managed-ai article, .scr-chaos-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
 .scr-race-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 7px 8px; background: #202328; border-radius: 5px; font-size: .76rem; }
 .scr-race-summary strong { flex: 1 1 100%; color: var(--scr-orange-bright); }
 .scr-race-step { display: grid; gap: 7px; min-width: 0; }
@@ -124,6 +126,7 @@
 .scr-progress { display: grid; gap: 4px; padding: 6px 8px; background: #24272c; }
 .scr-progress > div:first-child { display: flex; justify-content: space-between; gap: 6px; }
 .scr-progress-track { height: 6px; overflow: hidden; border-radius: 5px; background: #111; }
+.scr-managed-ai .scr-progress-track { flex: 1 1 100%; }
 .scr-progress-track i { display: block; height: 100%; background: var(--scr-orange); transition: width .12s linear; }
 .scr-global-status { min-width: 0; min-height: 36px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 5px 8px; background: #202328; border-top: 1px solid #3d4148; font-size: .72rem; }
 .scr-global-status-content { min-width: 0; display: flex; flex-wrap: wrap; gap: 3px 8px; overflow-wrap: anywhere; }

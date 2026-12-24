@@ -527,7 +527,8 @@ function M.create(ctx)
       model = active.selectedModel and active.selectedModel.key or active.modelKey,
       configuration = active.selectedConfig and active.selectedConfig.key,
       verifiedTraits = verifiedTraits,
-      metadataUncertain = raceManager.metadataUncertain(verifiedTraits)
+      -- Scramble keeps the current car: there is no catalog choice to doubt.
+      metadataUncertain = active.selectedModel ~= nil and raceManager.metadataUncertain(verifiedTraits)
         or safetyOrError.status == "uncertain",
       potentiallyUndrivable = safetyOrError.status == "uncertain"
         or safetyOrError.status == "not_applicable"

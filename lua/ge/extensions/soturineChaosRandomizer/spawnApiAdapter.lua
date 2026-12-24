@@ -184,6 +184,27 @@ local function objectPosition(vehicleId)
   return true, position
 end
 
+-- Center of the car's box on the ground plane. BeamNG places a car by its
+-- center, while getPosition is the reference node, which can be metres away in
+-- a long vehicle. The height stays the reference node's.
+local function objectCenter(vehicleId)
+  local ok, position = objectPosition(vehicleId)
+  if not ok then return false, position end
+  local object = getObjectByID(vehicleId)
+  local worked, x, y = pcall(function() return object:getSpawnWorldOOBBCenterXYZ() end)
+  if worked and util.isFinite(x) and util.isFinite(y) then position.x, position.y = x, y end
+  return true, position
+end
+
+-- The frame formations are planned from: heading of the car, origin at its center.
+local function objectCenterFrame(vehicleId)
+  local ok, frame = objectFrame(vehicleId)
+  if not ok then return false, frame end
+  local centered, center = objectCenter(vehicleId)
+  if centered then frame.position = center end
+  return true, frame
+end
+
 local function objectExists(vehicleId)
   if type(getObjectByID) ~= "function" or type(vehicleId) ~= "number" then return false end
   local ok, object = pcall(getObjectByID, vehicleId)
@@ -221,10 +242,13 @@ local function occupiedVehiclePositions()
   local result, generation = vehicleBufferPool.acquire(buffers, "occupiedPositionsBuffer")
   if not result then return false, generation end
   local ok, strategy = vehicleIterator.each(function(vehicle)
+    local id = vehicleIterator.objectId(vehicle)
     local worked, position = pcall(function() return vehicle:getPosition() end)
     position = worked and xyz(position) or nil
     if position then
-      local id = vehicleIterator.objectId(vehicle)
+      local centered, center = false, nil
+      if id then centered, center = objectCenter(id) end
+      if centered then position = center end
       local dimensions = id and vehicleDimensions(id) or nil
       local radius = dimensions and math.sqrt(dimensions.width * dimensions.width
         + dimensions.length * dimensions.length) * 0.5 or 3
@@ -325,6 +349,8 @@ M.raycastGround = raycastGround
 M.spawnVehicle = spawnVehicle
 M.placeVehicle = placeVehicle
 M.objectPosition = objectPosition
+M.objectCenter = objectCenter
+M.objectCenterFrame = objectCenterFrame
 M.objectExists = objectExists
 M.vehicleDimensions = vehicleDimensions
 M.invalidateDimensions = invalidateDimensions

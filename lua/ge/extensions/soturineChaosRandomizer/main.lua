@@ -53,7 +53,7 @@ local production = {}
 
 M.dependencies = {"core_modmanager", "core_vehicle_manager", "core_vehicle_partmgmt", "core_vehicles"}
 
-local EXTENSION_VERSION = "0.8.0"
+local EXTENSION_VERSION = "0.8.1"
 local WAIT_TIMEOUT = 25
 local PAINT_CONFIRM_TIMEOUT = 2
 local DNA_RESTORE_TIMEOUT = 120

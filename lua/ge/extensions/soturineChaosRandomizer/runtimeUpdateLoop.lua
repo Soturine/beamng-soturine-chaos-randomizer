@@ -60,7 +60,7 @@ function M.create(ctx)
       if marker.slot == 0 then playerId = playerId or (runtime.lineup.current and runtime.lineup.current.playerVehicleId) end
     end
     if tonumber(playerId) then
-      local ok, frame = spawnAdapter.objectFrame(tonumber(playerId))
+      local ok, frame = spawnAdapter.objectCenterFrame(tonumber(playerId))
       if ok then frames.player = frame end
     end
     if anchor.mode == "player" then
