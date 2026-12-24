@@ -376,7 +376,7 @@ case("AI_DESTINATION", "Opponents drive to a point placed with the camera and fi
   check(send("placeAIDestination"), "not placed: " .. tostring(result().code)); check(send("confirmAIDestination", "snap"), "not confirmed")
   evidence.missedBy = vec3(state.aiDirector.destination.point):distance(vec3(target))
   check(evidence.missedBy < 15, "the marker is not where the camera looks")
-  commands.setGameCamera(0)
+  commands.setGameCamera(0); placeEvent(evidence, "destination") -- face it, as in AI_ROUTE
   check(send("startManagedAI", {mode = "Destination", speedKph = 40}), "refused: " .. tostring(result().code))
   local function finishers()
     local count = 0
