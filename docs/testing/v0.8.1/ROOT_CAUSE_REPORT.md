@@ -44,3 +44,18 @@ compared with the slope at its center; more than 0.8 m off means that the next
 nearby place is tried. If no even place exists, the first one is still used.
 
 The reason was not in the log either. Failed slots are now logged.
+
+## Restore Exact thrown away while the parts were loading
+
+**Seen in** a headless run: a Starlander with 147 changed slots was saved, undone
+and restored. Every part was back, then the restore ended with `state_error` and
+rolled back. The run before it had passed.
+
+**Cause.** The final check of a restore can find the parts still loading. It then
+waits and starts again, which is intended. The second start asked for the change
+`validating -> validating`, which the state machine refuses, and the restore took
+the refusal as a failure. The same check after Scramble and Full Random ignores
+that refusal, so only restores were affected.
+
+**Fix.** The restore asks for the change only when it is not already in that
+state. A test with one unreadable check fails with `state_error` without the fix.

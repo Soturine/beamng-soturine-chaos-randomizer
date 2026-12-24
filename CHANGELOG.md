@@ -30,6 +30,7 @@ Fixes from the first owner session of v0.8.0.
 
 - Position All left long vehicles out. Car sizes were never read in the real game, and slots were planned and checked by the reference node instead of the center of the car.
 - A slot was accepted by the ground at its center only, so a rock or drop under one end pushed the car metres away. The ground under the whole car is checked now, and a nearby even place is used.
+- Restoring a saved car could fail and undo everything when the game was still loading its parts at the final check, which is more likely on a slow computer.
 - Since v0.7.3, the mod took the place of the game's own main file of English texts while it was active, and added two languages that do not exist, `pt-BR` and `es-ES`, to the list the game reads. It now has its own files in the folders of the game.
 - Single player showed a warning that multiplayer synchronization was active.
 - Scramble and Full Random ended with a verification warning only because optional parts were removed, which *Allow missing parts* asks for.
