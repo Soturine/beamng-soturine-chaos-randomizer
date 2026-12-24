@@ -150,7 +150,7 @@ local function setPinned(library, id, pinned)
 end
 
 local function setRating(library, id, rating)
-  rating = rating == nil and nil or math.floor(tonumber(rating) or -1)
+  if rating ~= nil then rating = math.floor(tonumber(rating) or -1) end
   if rating ~= nil and (rating < 0 or rating > 5) then return nil, "dna_rating_invalid" end
   return updateEntry(library, id, function(entry) entry.rating = rating; return entry end)
 end

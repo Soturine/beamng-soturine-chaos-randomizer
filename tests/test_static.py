@@ -153,6 +153,16 @@ class StaticValidationTests(unittest.TestCase):
                 self.assertIn(item["envelope"]["eventType"], {"full", "diff"})
                 self.assertTrue({"features", "actions", "disabled", "labels", "compact", "details"} <= set(item["expected"]))
 
+    def test_lua_never_uses_the_and_nil_or_idiom(self) -> None:
+        # `x and nil or y` always yields y: nil is falsy, so the first branch is lost.
+        found = [
+            f"{path.name}:{number}"
+            for path in sorted((ROOT / "lua").rglob("*.lua"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"\band nil(?:\s+or\b|\s*$)", line)
+        ]
+        self.assertEqual(found, [])
+
     def test_i18n_catalogs_are_complete_and_safe(self) -> None:
         en = json.loads((APP / "i18n/en-US.json").read_text(encoding="utf-8"))
         pt = json.loads((APP / "i18n/pt-BR.json").read_text(encoding="utf-8"))

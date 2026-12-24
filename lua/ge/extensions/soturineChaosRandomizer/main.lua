@@ -1017,7 +1017,7 @@ local function finishOperation(success, code, message, details, terminalState)
       active.paintLedger.closed, active.paintLedger.closeReason = true, "terminal_readback_complete"
     end
   end
-  operationState.finish(runtime.state, terminalState, success and nil or code)
+  operationState.finish(runtime.state, terminalState, not success and code or nil)
   if active then vehicleRecovery.cleanup(active) end
   if active and active.domainContext then
     local currentOk, currentVehicleId = adapter.getCurrentVehicleId()
@@ -1737,8 +1737,12 @@ local function beginOperation(kind, context)
   end
   if runtime.state.state ~= "idle" then operationState.reset(runtime.state) end
   local okId, currentPlayerVehicleId = adapter.getCurrentVehicleId()
-  local vehicleId = context.startWithoutVehicle == true and nil
-    or tonumber(context.targetVehicleId) or currentPlayerVehicleId
+  -- A Race slot starts without a target: its vehicle does not exist yet, and
+  -- the player's own vehicle must never stand in for it.
+  local vehicleId
+  if context.startWithoutVehicle ~= true then
+    vehicleId = tonumber(context.targetVehicleId) or currentPlayerVehicleId
+  end
   local canStartEmpty = kind == "randomConfig" or kind == "fullRandom"
   if ((not okId and context.startWithoutVehicle ~= true) or vehicleId == nil) and not canStartEmpty then
     return false, adapter.errorValue("no_active_vehicle", "Scramble requires an active vehicle. Use Random Car or Spawn Safe Vehicle.")
@@ -2190,7 +2194,7 @@ local function enterWaiting(active, phase, afterReload, expected, label, value)
   active.reloadWriteTarget = util.deepCopy(contextWait.writeTarget or active.operationCurrentTarget)
   active.logicalTarget = util.deepCopy(logicalTarget)
   active.operationCurrentTarget = nil
-  active.operationRecoveryTarget = active.recoveryOnly and nil or active.operationRecoveryTarget
+  if active.recoveryOnly then active.operationRecoveryTarget = nil end
   active.targetOwnershipConfirmed = false
   active.vehicleId = nil
   runtime.state.vehicleId = nil
@@ -2579,7 +2583,7 @@ local function startNextRecovery(active)
   local okWait, waitError = enterWaiting(active, "rollback", "recovery", {
     modelKey = snapshot.modelKey,
     configIdentity = configIdentity,
-    configKey = configIdentity and nil or snapshot.selectedConfiguration,
+    configKey = not configIdentity and snapshot.selectedConfiguration or nil,
     parts = snapshot.partsTree and adapter.flattenChosenParts(snapshot.partsTree) or {},
     tuning = snapshot.tuning or {},
     paints = snapshot.paints,
@@ -5898,7 +5902,7 @@ local function processTargetTracking()
     else
       failActive(adapter.errorValue(reason, "The vehicle did not stabilize before timeout", {
         lifecycle = active.lastTargetMetrics,
-        lastReadError = okState and nil or stateOrError,
+        lastReadError = not okState and stateOrError or nil,
       }), true, phase)
     end
     return true
@@ -5909,7 +5913,7 @@ local function processTargetTracking()
       phase = active.phase,
       reason = reason,
       lifecycle = active.lastTargetMetrics,
-      readError = okState and nil or stateOrError,
+      readError = not okState and stateOrError or nil,
     })
   end
   return true

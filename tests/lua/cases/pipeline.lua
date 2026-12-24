@@ -884,4 +884,30 @@ tests.v040_chaos_refuses_walking_player_and_shared_vehicles = function()
   truthy(solo.main.scramble({manualSeed = "solo"}))
 end
 
+-- Live 0.41 finding: with the player at the wheel every opponent was refused,
+-- because a slot without a vehicle borrowed the player's one as its target.
+tests.v080_race_slot_never_starts_on_the_players_vehicle = function()
+  local harness = pipelineHarness.new({})
+  local player = harness.vehicleId
+  local targets = {}
+  local replace = harness.adapter.replaceVehicle
+  harness.adapter.replaceVehicle = function(modelKey, config, targetVehicleId, placement, background)
+    targets[#targets + 1] = {vehicleId = targetVehicleId, placed = placement ~= nil, background = background}
+    return replace(modelKey, config, targetVehicleId, placement, background)
+  end
+  local saved = {core_camera = rawget(_G, "core_camera"), Engine = rawget(_G, "Engine")}
+  _G.core_camera = {getPosition = function() return {x = 0, y = 0, z = 2} end, getForward = function() return {x = 0, y = 1, z = 0} end}
+  _G.Engine = {castRay = function(from) return {pt = {x = from.x, y = from.y, z = 0}, norm = {x = 0, y = 0, z = 1}} end}
+  local started = harness.main.createChaosLineup({count = 2, preset = "Custom", participationMode = "spectator"})
+  local reason = harness.main.requestState().lastResult.code
+  for _ = 1, 10 do if #targets > 0 then break end pipelineHarness.advance(harness, 0.1, nil, 1) end
+  local first = harness.main.requestState().lineup.current.competitors[1]
+  _G.core_camera, _G.Engine = saved.core_camera, saved.Engine
+  truthy(started, reason)
+  equal(first.failureCode, nil)
+  equal(#targets, 1, "the first opponent was never requested")
+  equal(targets[1].vehicleId, nil, "vehicle " .. tostring(player) .. " belongs to the player")
+  truthy(targets[1].placed); equal(targets[1].background, true)
+end
+
 return tests

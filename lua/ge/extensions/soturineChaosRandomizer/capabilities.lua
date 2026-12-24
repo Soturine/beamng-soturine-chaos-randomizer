@@ -17,7 +17,7 @@ local function report(raw)
   return {
     vehicleReplaceSpawn = (raw.vehicleReplace or raw.vehicleSpawn)
       and capability(raw.vehicleReplace and raw.vehicleSpawn and "available" or "degraded",
-        raw.vehicleReplace and raw.vehicleSpawn and nil or "Only replace or spawn is available in this build.")
+        not (raw.vehicleReplace and raw.vehicleSpawn) and "Only replace or spawn is available in this build." or nil)
       or capability("unavailable", "Vehicle replace/spawn APIs are unavailable."),
     partsReadWrite = paired(raw.partsRead, raw.partsWrite, "Hierarchical parts read/write is unavailable."),
     tuningReadWrite = paired(raw.tuningRead, raw.tuningWrite, "Tuning read/write is unavailable."),
@@ -39,7 +39,7 @@ local function report(raw)
       or capability("unavailable", "UI event delivery for clipboard actions is unavailable."),
     fileImportExport = (raw.dnaPackageRead or raw.dnaPackageWrite)
       and capability(raw.dnaPackageRead and raw.dnaPackageWrite and "available" or "degraded",
-        raw.dnaPackageRead and raw.dnaPackageWrite and nil or "Only package import or export is available.")
+        not (raw.dnaPackageRead and raw.dnaPackageWrite) and "Only package import or export is available." or nil)
       or capability("unavailable", "Vehicle DNA file import/export is unavailable."),
   }
 end

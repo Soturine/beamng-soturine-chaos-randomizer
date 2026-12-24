@@ -472,7 +472,7 @@ function M.create(ctx)
           or accepted and "Race grid is ready, but its latest checkpoint is not saved"
           or "Race grid finished without a usable opponent and storage verification failed", {
         summary = summary, processingState = "lineup_processing_finished", reason = reason,
-        persistenceWarning = saved and nil or reason,
+        persistenceWarning = not saved and reason or nil,
       })
       publishState()
       return false
@@ -986,7 +986,9 @@ function M.create(ctx)
         waiting, lastReason = true, stateOrReason
       else lastReason = stateOrReason end
     end
-    return waiting and nil or false, lastReason
+    -- nil keeps waiting for the readback; false is a refusal.
+    if waiting then return nil, lastReason end
+    return false, lastReason
   end
 
   function C.cleanupSpawnTransaction(transaction)

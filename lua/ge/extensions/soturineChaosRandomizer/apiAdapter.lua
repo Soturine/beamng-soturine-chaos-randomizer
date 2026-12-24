@@ -1469,7 +1469,7 @@ local function readMetadata(path, code)
   if type(jsonReadFile) ~= "function" then return false, errorValue(code, "JSON metadata is unavailable") end
   local ok, value = pcall(jsonReadFile, path)
   if not ok or type(value) ~= "table" then
-    return false, errorValue(code, "JSON metadata is missing or malformed", {path = path, detail = ok and nil or tostring(value)})
+    return false, errorValue(code, "JSON metadata is missing or malformed", {path = path, detail = not ok and tostring(value) or nil})
   end
   return true, util.deepCopy(value)
 end

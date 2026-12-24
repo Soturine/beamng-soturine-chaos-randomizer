@@ -741,7 +741,7 @@ local function record(lineup, index, result, dna, targetGeneration)
   competitor.phase = competitor.status
   competitor.phaseProgress = 1
   competitor.terminalState = competitor.status
-  competitor.failureCode = result.success == true and nil or result.code
+  competitor.failureCode = result.success ~= true and result.code or nil
   competitor.generationStatus = competitor.status
   competitor.generationReady = competitor.status == "ready"
     or competitor.status == "ready_with_warnings"
@@ -776,8 +776,7 @@ local function record(lineup, index, result, dna, targetGeneration)
     },
     decision = decision,
   }
-  competitor.warning = result.success == true and outcome == "PARTIAL_APPLIED"
-    and result.message or (result.success and nil or result.message)
+  competitor.warning = (result.success ~= true or outcome == "PARTIAL_APPLIED") and result.message or nil
   local persistDNA = (competitor.status == "ready" or competitor.status == "ready_with_warnings")
     and dnaValid
   if result.success == true and dnaMalformed then
