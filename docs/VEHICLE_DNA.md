@@ -54,7 +54,7 @@ Before replacing an existing primary, the adapter writes:
 
 Every logical save validates the complete candidate library, writes it through the observed temp/rename helper, reads it back, and compares it. Startup uses the primary, then last-known-good, then an empty library. This is a recovery strategy, not a claim of transactional or crash-proof filesystem atomicity.
 
-Limits are 100 entries, 128 KiB canonical data per entry, 1 MiB for the library, 2,048 slots, 2,048 tuning variables, 32 paint layers, 20 tags, 32 nested levels, 10,000 imported elements, and 4,096 characters per string. The UI reports entry, byte, element, and largest-entry usage. The restore parts pipeline has a depth-derived bounded budget rather than a fixed pass count.
+Limits are 100 entries, 512 KiB canonical data per entry, 8 MiB for the library, 2,048 slots, 2,048 tuning variables, 32 paint layers, 20 tags, 32 nested levels, 10,000 imported elements, and 4,096 characters per string. A real vehicle takes about 0.8 KB per slot, so a normal car needs 80–130 KB. The published state carries entry, byte, element, and largest-entry usage. The restore parts pipeline has a depth-derived bounded budget rather than a fixed pass count.
 
 ## Locks, mutations, and Garage metadata
 

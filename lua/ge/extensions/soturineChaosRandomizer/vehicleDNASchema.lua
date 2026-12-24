@@ -20,7 +20,7 @@ M.MAX_LINEAGE_ELEMENTS = 64
 M.MAX_EXTENSION_ELEMENTS = 256
 M.MAX_LOCK_ELEMENTS = 8192
 M.MAX_NAME_LENGTH = 80
-M.MAX_ENTRY_BYTES = 131072
+M.MAX_ENTRY_BYTES = 524288 -- a randomized truck passes 128 KB
 
 local OPERATIONS = {randomConfig = true, scramble = true, fullRandom = true}
 local SOURCE_KINDS = {official = true, mod = true, user = true, unknown = true}
@@ -200,10 +200,10 @@ local function validateEntry(entry, options)
     return false, "dna_starting_fingerprint_missing"
   end
 
-  local canonical, canonicalError = fingerprint.canonicalize(entry)
+  local canonical, canonicalError, canonicalMetrics = fingerprint.canonicalize(entry)
   if not canonical then return false, canonicalError end
   if #canonical > (options.maxEntryBytes or M.MAX_ENTRY_BYTES) then return false, "dna_entry_size_limit" end
-  return true, nil, {canonicalBytes = #canonical}
+  return true, nil, {canonicalBytes = #canonical, elements = canonicalMetrics.elements}
 end
 
 local function migrateEntry(entry)

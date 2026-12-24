@@ -1,6 +1,5 @@
 local util = require("ge/extensions/soturineChaosRandomizer/util")
 local schema = require("ge/extensions/soturineChaosRandomizer/vehicleDNASchema")
-local fingerprint = require("ge/extensions/soturineChaosRandomizer/vehicleDNAFingerprint")
 local gallery = require("ge/extensions/soturineChaosRandomizer/vehicleDNAGallery")
 
 local M = {}
@@ -8,7 +7,7 @@ local M = {}
 M.STORE_VERSION = 1
 M.DEFAULT_LIMIT = 100
 M.MAX_LIMIT = 100
-M.MAX_TOTAL_BYTES = 1048576
+M.MAX_TOTAL_BYTES = 8388608 -- about 75 real vehicles
 
 local function create(limit)
   return {
@@ -20,46 +19,60 @@ local function create(limit)
   }
 end
 
+-- Real entries take about 0.8 KB per slot, so validating one costs tens of
+-- milliseconds. An entry that passed is remembered by identity with its size;
+-- code that changes an entry works on a copy, which is validated again.
+local validated = setmetatable({}, {__mode = "k"})
+
+local function validate(entry)
+  local known = validated[entry]
+  if known then return known end
+  local valid, reason, metrics = schema.validateEntry(entry)
+  if not valid then return nil, reason end
+  return {bytes = metrics.canonicalBytes, elements = metrics.elements}
+end
+
 local function normalizeLibrary(library, limit)
   if type(library) ~= "table" or library.kind ~= "soturineVehicleDNALibrary"
     or tonumber(library.storeVersion) ~= M.STORE_VERSION or type(library.entries) ~= "table"
   then return nil, "dna_library_invalid" end
   local normalized = create(limit or library.limit)
   normalized.revision = math.max(0, math.floor(tonumber(library.revision) or 0))
-  local seen = {}
+  local seen, total = {}, 0
   for _, entry in ipairs(library.entries) do
-    local valid, reason = schema.validateEntry(entry)
-    if not valid then return nil, reason end
+    local size, reason = validate(entry)
+    if not size then return nil, reason end
     if seen[entry.id] then return nil, "dna_library_duplicate_id" end
     seen[entry.id] = true
-    normalized.entries[#normalized.entries + 1] = util.deepCopy(entry)
+    local copy = util.deepCopy(entry)
+    validated[copy] = size
+    normalized.entries[#normalized.entries + 1] = copy
+    total = total + size.bytes
   end
   if #normalized.entries > normalized.limit then
     return nil, "dna_library_entry_limit"
   end
-  local canonical, canonicalError = fingerprint.canonicalize(normalized, {maxElements = 30000, maxStringLength = 4096})
-  if not canonical then return nil, canonicalError end
-  if #canonical > M.MAX_TOTAL_BYTES then return nil, "dna_library_size_limit" end
-  return normalized, nil, {canonicalBytes = #canonical}
+  if total > M.MAX_TOTAL_BYTES then return nil, "dna_library_size_limit" end
+  return normalized, nil, {canonicalBytes = total}
 end
 
+-- Published with every state change: sums known sizes, never serializes.
 local function metrics(library)
-  local canonical, reason, canonicalMetrics = fingerprint.canonicalize(library, {maxElements = 30000, maxStringLength = 4096})
-  if not canonical then return nil, reason end
-  local largestEntryBytes = 0
-  for _, entry in ipairs(type(library) == "table" and library.entries or {}) do
-    local entryCanonical = fingerprint.canonicalize(entry)
-    if entryCanonical then largestEntryBytes = math.max(largestEntryBytes, #entryCanonical) end
-  end
-  return {
-    entryCount = #(library.entries or {}),
-    entryLimit = tonumber(library.limit) or M.DEFAULT_LIMIT,
-    canonicalBytes = #canonical,
-    byteLimit = M.MAX_TOTAL_BYTES,
-    elementCount = canonicalMetrics and canonicalMetrics.elements or 0,
-    elementLimit = 30000,
-    largestEntryBytes = largestEntryBytes,
+  local entries = type(library) == "table" and library.entries or {}
+  local result = {
+    entryCount = #entries,
+    entryLimit = tonumber(type(library) == "table" and library.limit) or M.DEFAULT_LIMIT,
+    canonicalBytes = 0, byteLimit = M.MAX_TOTAL_BYTES, elementCount = 0, largestEntryBytes = 0,
   }
+  for _, entry in ipairs(entries) do
+    local size = validated[entry]
+    if size then
+      result.canonicalBytes = result.canonicalBytes + size.bytes
+      result.elementCount = result.elementCount + size.elements
+      result.largestEntryBytes = math.max(result.largestEntryBytes, size.bytes)
+    end
+  end
+  return result
 end
 
 local function find(library, id)
@@ -84,7 +97,7 @@ end
 local function add(library, entry)
   local current, libraryError = normalizeLibrary(library)
   if not current then return nil, libraryError end
-  local valid, entryError = schema.validateEntry(entry)
+  local valid, entryError = validate(entry)
   if not valid then return nil, entryError end
   if #current.entries >= current.limit then return nil, "dna_library_entry_limit" end
   local copy = util.deepCopy(entry)
@@ -105,6 +118,7 @@ local function remove(library, id)
     if type(child.lineage) == "table" and child.lineage.parentId == id then
       child.lineage.parentMissing = true
       child.updatedAt = os.time()
+      validated[child] = nil
       current.entries[childIndex] = child
     end
   end
@@ -120,8 +134,9 @@ local function updateEntry(library, id, updater)
   local updated, updateError = updater(util.deepCopy(entry))
   if not updated then return nil, updateError or "dna_metadata_invalid" end
   updated.updatedAt = os.time()
-  local valid, reason = schema.validateEntry(updated)
-  if not valid then return nil, reason end
+  local size, reason = validate(updated)
+  if not size then return nil, reason end
+  validated[updated] = size
   current.entries[index] = updated
   current.revision = current.revision + 1
   return normalizeLibrary(current)

@@ -122,6 +122,8 @@ case("GARAGE", "A saved DNA restores the same parts after another change", funct
   check(accepted, "save refused: " .. tostring(code)); check(idle(30), "save never finished")
   local entry = snapshot().garage and state.garage.entries and state.garage.entries[1]
   check(entry, "the DNA is not listed")
+  evidence.saved, evidence.current = entry.modelKey, getObjectByID(playerId()):getJBeamFilename()
+  check(evidence.saved == evidence.current, "the saved DNA belongs to another vehicle")
   local tree = parts(playerId())
   check(send("runAction", "scramble"), "scramble refused"); check(idle(90), "scramble never finished")
   evidence.changed = parts(playerId()) ~= tree
@@ -284,6 +286,26 @@ case("CLEANUP", "Removing the event leaves only the player's vehicles", function
   evidence.left, evidence.managed = #vehicles(), #(snapshot().spawnDirector.managed or {})
   check(playerId() == player, "the player changed vehicle")
   check(evidence.managed == 0, "managed vehicles remain")
+end)
+
+-- Not a verdict: what one full publication costs in the running game, by section.
+case("PERF_STATE", "Cost and size of the published state", function(evidence)
+  local publisher = {times = {}}
+  for _ = 1, 20 do
+    local started = os.clockhp and os.clockhp() or os.clock()
+    mod().requestState()
+    publisher.times[#publisher.times + 1] = ((os.clockhp and os.clockhp() or os.clock()) - started) * 1000
+    coroutine.yield()
+  end
+  table.sort(publisher.times)
+  evidence.p50Ms, evidence.p95Ms = publisher.times[10], publisher.times[19]
+  local encodeStarted, sizes = os.clockhp and os.clockhp() or os.clock(), {}
+  evidence.bytes = #jsonEncode(state)
+  evidence.encodeMs = ((os.clockhp and os.clockhp() or os.clock()) - encodeStarted) * 1000
+  for key, value in pairs(state) do sizes[#sizes + 1] = {section = key, bytes = #jsonEncode({value})} end
+  table.sort(sizes, function(left, right) return left.bytes > right.bytes end)
+  evidence.largest = {}
+  for index = 1, math.min(8, #sizes) do evidence.largest[index] = sizes[index] end
 end)
 
 -- Not a verdict: records what the engine reports around one background spawn.

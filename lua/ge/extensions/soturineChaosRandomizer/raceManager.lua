@@ -23,10 +23,6 @@ local RULE_DEFAULTS = {
 }
 
 local PARTICIPATION_MODES = {player = true, spectator = true}
-local GENERATION_STATES = {
-  lineup_processing = true, lineup_ready = true, lineup_partial = true,
-  lineup_failed = true, lineup_cancelled = true,
-}
 
 local ACCEPTED_STATES = {ready = true, ready_with_warnings = true, partial = true}
 
@@ -1042,7 +1038,6 @@ M.POLICY_FIELDS = POLICY_FIELDS
 M.PRESET_POLICIES = PRESET_POLICIES
 M.sanitizePolicy = sanitizePolicy
 M.PARTICIPATION_MODES = PARTICIPATION_MODES
-M.GENERATION_STATES = GENERATION_STATES
 M.raceSeed = raceSeed
 M.verifiedTraits = verifiedTraits
 M.metadataUncertain = metadataUncertain

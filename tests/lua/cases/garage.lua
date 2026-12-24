@@ -45,6 +45,7 @@ local vehicleDNARestore = S.vehicleDNARestore
 local vehicleDNASchema = S.vehicleDNASchema
 local vehicleDNAStorage = S.vehicleDNAStorage
 local vehicleTargetTracker = S.vehicleTargetTracker
+local uiProtocol = require("ge/extensions/soturineChaosRandomizer/uiProtocol")
 
 local tests = {}
 
@@ -381,6 +382,80 @@ tests.explicit_save_persists_dna_with_readback = function()
   equal(state.garage.total, 1)
   equal(state.garage.entries[1].name, "Saved Fixture")
   equal(state.garage.pendingSave, false)
+end
+
+tests.a_failed_capture_never_leaves_the_previous_car_to_be_saved = function()
+  local harness = pipelineHarness.new()
+  truthy(pipelineHarness.driveSuccess(harness, "randomConfig"))
+  equal(harness.main.requestState().garage.pendingSave, true)
+  local limit = vehicleDNASchema.MAX_ENTRY_BYTES
+  vehicleDNASchema.MAX_ENTRY_BYTES = 16
+  local ok, err = pcall(pipelineHarness.driveSuccess, harness, "fullRandom")
+  vehicleDNASchema.MAX_ENTRY_BYTES = limit
+  truthy(ok, err)
+  equal(harness.main.requestState().garage.pendingSave, false)
+  equal(harness.main.saveVehicleDNA("Wrong car"), false)
+  equal(harness.main.requestState().lastResult.code, "dna_capture_unavailable")
+end
+
+-- Measured in the game: about 0.8 KB per slot, 110-130 KB for a normal car.
+local function realSizeDNA(slotCount, id)
+  local slots, parts = {}, {}
+  for index = 1, slotCount do
+    local name = "fixture_suspension_component_" .. index
+    slots[index] = {
+      path = "/fixture_frame/fixture_body/fixture_suspension/" .. name .. "/", slotId = name, partName = name .. "_heavy",
+      defaultPart = name, parentPart = "fixture_suspension", parentPath = "/fixture_frame/fixture_body/fixture_suspension/",
+      coreSlot = false, required = false, resolutionStrategy = "exact_path_slot_parent", sourceKind = "unknown", sourceLabel = "Unknown",
+    }
+    parts[index] = {id = name .. "_heavy", partName = name .. "_heavy", kind = "unknown", label = "Unknown", slotPath = slots[index].path}
+  end
+  local entry = sampleDNA({id = id, slots = slots})
+  entry.dependencies = {parts = parts, unknown = util.deepCopy(parts)}
+  return S.refreshDNAFingerprints(entry)
+end
+
+tests.a_real_size_vehicle_fits_every_dna_limit = function()
+  local entry = realSizeDNA(400, "truck")
+  local valid, reason, size = vehicleDNASchema.validateEntry(entry)
+  truthy(valid, reason)
+  truthy(size.canonicalBytes > 262144, "the fixture must be larger than the old limits")
+  truthy(vehicleDNAStorage.add(vehicleDNAStorage.create(3), entry))
+  truthy(vehicleDNAImport.sanitize(entry))
+  local command = {protocolVersion = uiProtocol.PROTOCOL_VERSION, command = "importVehicleDNA", commandId = "c-1",
+    sourceView = "garage", arguments = {entry}}
+  local accepted, commandError = uiProtocol.validateCommand(command, size.canonicalBytes)
+  truthy(accepted, commandError)
+end
+
+tests.publishing_a_large_library_does_not_serialize_it = function()
+  local library = vehicleDNAStorage.create(20)
+  for index = 1, 6 do library = assert(vehicleDNAStorage.add(library, realSizeDNA(130, "car-" .. index))) end
+  local calls, original = 0, vehicleDNAFingerprint.canonicalize
+  vehicleDNAFingerprint.canonicalize = function(...) calls = calls + 1; return original(...) end
+  local size = vehicleDNAStorage.metrics(library)
+  local afterMetrics = calls
+  local updated = vehicleDNAStorage.setFavorite(library, "car-2", true)
+  local afterUpdate = calls
+  vehicleDNASchema.validateEntry(realSizeDNA(130, "one"))
+  vehicleDNAFingerprint.canonicalize = original
+  truthy(size.canonicalBytes > 500000 and size.largestEntryBytes > 80000 and size.elementCount > 0)
+  equal(afterMetrics, 0, "metrics are published with every state change")
+  truthy(updated and vehicleDNAStorage.find(updated, "car-2").favorite)
+  equal(afterUpdate, calls - afterUpdate, "one changed entry is the only one validated again")
+end
+
+tests.canonical_errors_still_name_the_exact_path = function()
+  local function reason(value, options) return select(2, vehicleDNAFingerprint.canonicalize(value, options)) end
+  equal(reason({a = {1, {b = 0 / 0}}}), "canonical_non_finite_number:$.a[2].b")
+  equal(reason({a = {1, print}}), "canonical_unsupported_type:function:$.a[2]")
+  equal(reason({a = {[1] = 1, x = 2}}), "canonical_object_key_type:$.a")
+  equal(reason({a = {b = {}}}, {maxDepth = 1}), "canonical_depth_limit:$.a.b")
+  equal(reason({a = "long"}, {maxStringLength = 2}), "canonical_string_limit:$.a")
+  equal(reason({abc = {def = 1}}, {maxPathLength = 6}), "canonical_path_limit")
+  equal(reason({{}, {}}, {maxElements = 2}), "canonical_element_limit")
+  equal(vehicleDNAFingerprint.canonicalize({b = {1, "x\"\n\1"}, a = -0, c = 1.5}),
+    '{"a":0,"b":[1,"x\\"\\n\\u0001"],"c":1.5}')
 end
 
 tests.dna_preflight_performs_no_destructive_write = function()

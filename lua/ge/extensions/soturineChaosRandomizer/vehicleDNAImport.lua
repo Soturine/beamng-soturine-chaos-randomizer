@@ -5,7 +5,7 @@ local configVerification = require("ge/extensions/soturineChaosRandomizer/config
 
 local M = {}
 
-M.MAX_IMPORT_BYTES = 131072
+M.MAX_IMPORT_BYTES = 524288
 
 local KNOWN_FIELDS = {
   format = true, kind = true, schemaVersion = true, generatorVersion = true,

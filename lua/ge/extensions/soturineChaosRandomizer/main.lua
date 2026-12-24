@@ -606,20 +606,6 @@ local function copyDiagnostics()
   return true
 end
 
-production.resetPerformance = function()
-  initialize()
-  productionModules.performanceMetrics.reset(runtime.performanceTelemetry)
-  publishState()
-  return true
-end
-
-production.exportPerformance = function()
-  initialize()
-  local snapshot = production.publisher.publicPerformance()
-  adapter.emit("SoturineChaosRandomizerPerformance", snapshot)
-  return snapshot
-end
-
 local function spawnSafeVehicle()
   initialize()
   if runtime.state.busy then return false end

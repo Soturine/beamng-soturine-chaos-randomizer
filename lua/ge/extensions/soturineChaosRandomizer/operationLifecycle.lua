@@ -577,7 +577,9 @@ function M.create(ctx)
       }
     end
     if active and active.lineupIndex and runtime.lineup.current then
-      local dna = runtime.dna.pending and util.deepCopy(runtime.dna.pending) or nil
+      -- Only this slot's own capture: a failed capture must not inherit another car's DNA.
+      local dna = runtime.dna.pending and active.capturedDNAId == runtime.dna.pending.id
+        and util.deepCopy(runtime.dna.pending) or nil
       local okSnapshot, spawnSnapshot = adapter.captureCurrentState(
         "lineup", active.seed, active.vehicleId, active.backgroundTarget == true
       )

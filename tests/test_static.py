@@ -47,10 +47,12 @@ class StaticValidationTests(unittest.TestCase):
             )
         }
         allowed.update((ROOT / "lua/ge/extensions/soturineChaosRandomizer/host").glob("*.lua"))
-        for path in sorted((ROOT / "lua").rglob("*.lua")):
-            if path not in allowed:
-                with self.subTest(path=path.relative_to(ROOT)):
-                    self.assertIsNone(unstable.search(path.read_text(encoding="utf-8")))
+        checked = [path for path in sorted((ROOT / "lua").rglob("*.lua")) if path not in allowed]
+        self.assertGreater(len(checked), 80, "the boundary scan lost its files")
+        self.assertTrue(all(path.is_file() for path in allowed))
+        for path in checked:
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertIsNone(unstable.search(path.read_text(encoding="utf-8")))
 
     def test_version_and_compatibility_are_consistent(self) -> None:
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -260,7 +262,7 @@ class StaticValidationTests(unittest.TestCase):
         for pattern in (r"\bv-html\b", r"\beval\s*\(", r"new\s+Function\s*\(", r"https?://", r"//cdn\."):
             self.assertIsNone(re.search(pattern, source, re.IGNORECASE))
         self.assertIn("JSON.parse(importText.value)", source)
-        self.assertIn('maxlength="131072"', source)
+        self.assertIn('maxlength="524288"', source)
         self.assertNotIn("engineLua(text", source)
 
     def test_brand_assets_are_local_transparent_and_bounded(self) -> None:

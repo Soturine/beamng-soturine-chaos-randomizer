@@ -290,6 +290,7 @@ function M.create(ctx)
   end
 
   local function capturePendingDNA(active, details)
+    runtime.dna.pending = nil -- a failed capture must not leave the previous car's DNA to be saved
     local okCapture, capture = adapter.captureCurrentState(
       active.kind, active.seed, active.vehicleId, active.backgroundTarget == true
     )
@@ -370,6 +371,7 @@ function M.create(ctx)
       if not valid then return false, adapter.errorValue("dna_capture_invalid", "Creative Vehicle DNA lineage is invalid", {reason = reason}) end
     end
     runtime.dna.pending = entry
+    active.capturedDNAId = entry.id
     diagnosticsModule.write(runtime.diagnostics, "I", "dna_capture_ready", {
       id = entry.id, modelKey = entry.final.modelKey, schemaVersion = entry.schemaVersion,
       generatorVersion = entry.generation.generatorVersion,

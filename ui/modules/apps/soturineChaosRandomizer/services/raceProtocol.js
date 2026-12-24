@@ -54,7 +54,6 @@ export const normalizeFormationCode = (value, fallback = RACE_FORMATION_CODES[0]
 export const formationRuntimeName = value => FORMATION_RUNTIME_NAMES[normalizeFormationCode(value)]
 export const isRaceFormation = value => RACE_FORMATION_CODES.includes(value)
 export const isPreviewOrigin = value => PREVIEW_ORIGIN_CODES.includes(value)
-export const isFormationOrigin = value => FORMATION_ORIGIN_CODES.includes(value)
 export const isHeadingMode = value => HEADING_MODE_CODES.includes(value)
 export const isSpacingMode = value => SPACING_MODE_CODES.includes(value)
 

@@ -1,4 +1,6 @@
 local S = require("tests/lua/support")
+local near = S.near
+local timeSource = S.timeSource
 local adapter = S.adapter
 local aiAdapter = S.aiAdapter
 local assert = S.assert
@@ -514,6 +516,13 @@ tests.v080_a_frozen_frame_does_not_use_up_operation_deadlines = function()
   local after = adapter.clock() - started
   for _ = 1, 120 do now = now + 0.5; adapter.beginFrame() end
   local slowFrames = adapter.clock() - started - after
+  -- The per-frame time that expires deadlines must stay on that same clock.
+  local clocks = timeSource.create(adapter.clock)
+  for _ = 1, 40 do
+    now = now + 6; adapter.beginFrame()
+    timeSource.sample(clocks, 6, 0.05, 6, false, adapter.clock())
+  end
+  near(clocks.realMonotonicTime, adapter.clock(), 1e-6)
   os.clockhp = original
   adapter.beginFrame()
   truthy(math.abs(normal - 0.016) < 1e-9)

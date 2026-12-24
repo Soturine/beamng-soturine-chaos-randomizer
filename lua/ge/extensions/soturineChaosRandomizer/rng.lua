@@ -95,15 +95,6 @@ function Generator:weightedChoice(items, weights)
   return items[#items]
 end
 
-function Generator:shuffle(items)
-  local result = util.copyArray(items)
-  for index = #result, 2, -1 do
-    local swapIndex = self:integer(1, index)
-    result[index], result[swapIndex] = result[swapIndex], result[index]
-  end
-  return result
-end
-
 function Generator:fork(label)
   return M.new(self.legacySeed .. ":" .. tostring(label or ""))
 end
