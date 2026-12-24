@@ -10,7 +10,6 @@ to three times slower during the second run, so the gain is at least this large.
 | --- | ---: | ---: |
 | Reading the parts a car can use | 6.0 s | 1.1 s |
 | Writing the garage and the races | 1.5 s | 0.3 s |
-| `onUpdate` while nothing happens | 0.07 ms per frame | 0.07 ms per frame |
 
 - What is read from a part is kept under the record the game holds for it
   (`host/vehicleReader.lua`). The game replaces that record when the file changes.
@@ -18,6 +17,9 @@ to three times slower during the second run, so the gain is at least this large.
 - Files are written without indentation, which the game does about nine times
   faster, and the previous checked file becomes the backup by being renamed.
 - The interface receives neither the parts nor the last state of each opponent.
+
+While nothing happens the mod takes 0.07 ms per frame, or 0.19 ms on the busier
+computer of the second run.
 
 What remains is mostly the game loading vehicles, one to three seconds each on
 that computer. This says nothing about frame rate while driving.
