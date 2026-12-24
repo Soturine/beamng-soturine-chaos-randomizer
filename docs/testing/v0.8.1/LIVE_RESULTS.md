@@ -49,4 +49,41 @@ screenshot.
 
 ## Headless runs of the real game
 
-HEADLESS_PLACEHOLDER
+These runs use the installed 0.41.0.0 game (build 332972) without a window and
+with an isolated profile. They show what a command does to the vehicles. They do
+not show the HUD App, input, renderers or frame rate, and they do not count as
+owner cases above.
+
+Package: SHA-256
+`35c986a99d9e3a13cef036abeef0ac9aa58b213a2c330e66ca9cfc5c87de46d4`. All 23
+scenarios on Small Island passed in one run, and the long vehicles on Grid,
+Small, Pure in a second one, where the start and card scenarios were repeated.
+
+| Scenario | What was seen |
+| --- | --- |
+| Boot and index | no Lua error; 127 models and 1,817 configurations |
+| Game languages | the 14,802 texts of the game are still there; no language that does not exist is listed |
+| Mod card | name, description, author, version and picture are found |
+| Random Car, Scramble, Undo, Full Random | one vehicle before, one after; parts change and come back |
+| Save, Scramble, Restore Exact | the same parts come back |
+| Starlander, 4x4 and 6x6 | Scramble changed 286 and 194 slots; Undo and Restore Exact brought back every one |
+| Restore every car in the garage | 3 of 3 exact. An earlier build restored 6 of 6, one of them without a combustion engine |
+| Race, 3 opponents | 3 of 3 ready, named after their car; the player stayed in place; the bar stayed below 100% until the last car |
+| Formation Preview | reported as rendered, then hidden; nobody has seen it on a screen |
+| Position All again, near the old places | three times in a row, 3 of 3 positioned, damage 0 |
+| Roam, pause, resume, stop | 3 of 3 confirmed, drove, paused, resumed and stopped |
+| Convoy behind the player | 3 of 3 confirmed |
+| Position again while they drive | the AI stops; an early start is refused with a message; it starts again afterwards |
+| Destination, from a start on the road | 3 of 3 started; two finished, in places 1 and 2; the third was still on its way after 100 s |
+| Route with loop, 192 m | two laps, one lap and none in 86 s |
+| Record a route, replay it | recorded over 56 m driven; every opponent began from its own place |
+| Enter an opponent | its AI is released; Remove is refused |
+| Remove all | only the player's car is left |
+| Published state | about 92 KB; median 3.1 ms per full update |
+| Background spawn probe | the player keeps the seat |
+| Long vehicles | six vehicles of 4.7 to 12.6 m, a bus among them, placed one by one, and the opponents in three formations, all less than 1 cm from their place |
+
+**Cars that wait.** The v0.8.0 notes blamed cars that stood still on BeamNG's
+"avoid cars" behavior. That was only part of it: some of them had been crushed
+when they were positioned again, which is fixed here. Cars can still queue
+behind a parked one, or lose time turning around when they start off the road.
